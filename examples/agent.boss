@@ -1,0 +1,27 @@
+# Agent tools.
+# List them: boss tools examples/agent.boss
+# Call one:  boss call examples/agent.boss add_numbers '{"a": 2, "b": 3}'
+import "text" as text
+
+tool "add_numbers" with "Add two numbers."
+  input a: number, "The first number."
+  input b: number, "The second number."
+  returns number
+  return a + b
+end
+
+tool "shout" with "Make a text shout."
+  input message: text, "The text to shout."
+  returns text
+  return text.upper(message) + "!"
+end
+
+tool "sum_numbers" with "Add every number in a list."
+  input numbers: list, "The numbers to add."
+  returns number
+  let total: number = 0
+  for item in numbers
+    total = total + item
+  end
+  return total
+end

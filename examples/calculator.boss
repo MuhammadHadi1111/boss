@@ -1,0 +1,40 @@
+# A small calculator.
+# Run: boss run examples/calculator.boss
+import "text" as text
+
+function calculate(left: number, op: text, right: number) returns number
+  if op == "+"
+    return left + right
+  else if op == "-"
+    return left - right
+  else if op == "*"
+    return left * right
+  else if op == "/"
+    if right == 0
+      throw "You cannot divide by zero."
+    end
+    return left / right
+  end
+  throw "I do not know the operator '{op}'. Use +, -, *, or /."
+end
+
+print("Boss calculator. Type a sum like 7 * 6, or type quit.")
+while true
+  let line = input("> ")
+  if line == "quit"
+    print("Bye!")
+    break
+  end
+  try
+    let parts = text.split(line, " ")
+    if len(parts) != 3
+      throw "Write a sum with spaces, like 7 * 6."
+    end
+    let left = number(parts[0])
+    let right = number(parts[2])
+    let result = calculate(left = left, op = parts[1], right = right)
+    print("{left} {parts[1]} {right} = {result}")
+  catch problem
+    print("Oops: {problem.message}")
+  end
+end

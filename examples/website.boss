@@ -1,0 +1,70 @@
+# A small website page.
+# Build: boss build examples/website.boss --html
+# Then open examples/website.html in a browser.
+import "page" as page
+
+let body = page.body()
+page.set_title("Boss website")
+page.set_style(body, "max-width", "760px")
+page.set_style(body, "margin", "40px auto")
+page.set_style(body, "padding", "0 20px")
+page.set_style(body, "font-family", "system-ui, sans-serif")
+page.set_style(body, "line-height", "1.6")
+
+let header = page.create("header")
+page.set_style(header, "border-bottom", "2px solid #e2e8f0")
+page.set_style(header, "padding-bottom", "12px")
+let title = page.create("h1")
+page.set_text(title, "Boss")
+page.set_style(title, "margin", "0")
+page.set_style(title, "font-size", "2.4rem")
+let tagline = page.create("p")
+page.set_text(tagline, "A small language for pages, servers, games, and agent tools.")
+page.set_style(tagline, "margin", "4px 0 0")
+page.set_style(tagline, "color", "#475569")
+page.append(header, title)
+page.append(header, tagline)
+page.append(body, header)
+
+let main = page.create("main")
+let paragraph = page.create("p")
+page.set_text(paragraph, "Welcome to a small page built with Boss.")
+page.set_style(paragraph, "font-size", "1.2rem")
+page.append(main, paragraph)
+
+let points = page.create("ul")
+for point in ["One file that runs in a browser.", "A build that makes one HTML page.", "Simple words and clear errors."]
+  let item = page.create("li")
+  page.set_text(item, point)
+  page.append(points, item)
+end
+page.append(main, points)
+
+let button = page.create("button")
+page.set_text(button, "Change the welcome message")
+page.set_style(button, "padding", "10px 16px")
+page.set_style(button, "border", "0")
+page.set_style(button, "border-radius", "8px")
+page.set_style(button, "background", "#1d4ed8")
+page.set_style(button, "color", "white")
+page.append(main, button)
+
+let messages = [
+  "Welcome to a small page built with Boss.",
+  "One file. One build. Easy to read.",
+  "Change the code, then build the page again."
+]
+let clicks = 0
+page.on_click(button, function(event)
+  clicks = clicks + 1
+  page.set_text(paragraph, messages[clicks % len(messages)])
+end)
+
+page.append(body, main)
+
+let footer = page.create("footer")
+page.set_text(footer, "Made with simple words and one .boss file.")
+page.set_style(footer, "margin-top", "32px")
+page.set_style(footer, "color", "#64748b")
+page.set_style(footer, "font-size", "0.9rem")
+page.append(body, footer)

@@ -1,0 +1,16 @@
+{
+  "name": "boss-language",
+  "version": "1.0.0",
+  "description": "A small language that compiles to JavaScript for pages, servers, games, and agent tools.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "boss": "./boss"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

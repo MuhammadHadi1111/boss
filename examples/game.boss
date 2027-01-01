@@ -1,0 +1,109 @@
+# Catch the falling dot. A small playable game.
+# Build: boss build examples/game.boss --html
+# Then open examples/game.html in a browser.
+# Use the left and right arrow keys, A and D, or drag on the game.
+import "game" as game
+import "random" as random
+
+let width = 640
+let height = 420
+let screen = game.open(width = width, height = height)
+
+let score = 0
+let best = 0
+let playing = true
+let restartWait = 0
+let paddleWidth = 110
+let paddleHeight = 18
+let paddleY = height - 44
+let paddleX = width / 2
+let dotRadius = 14
+let dotX = width / 2
+let dotY = 0
+let fallSpeed = 140
+
+function reset_dot()
+  dotX = random.integer(40, width - 40)
+  dotY = -dotRadius
+  fallSpeed = 135 + score * 12
+end
+
+function start_game()
+  score = 0
+  playing = true
+  restartWait = 0
+  paddleX = width / 2
+  reset_dot()
+end
+
+function clamp(value: number, low: number, high: number) returns number
+  if value < low
+    return low
+  end
+  if value > high
+    return high
+  end
+  return value
+end
+
+function draw_scene()
+  game.clear(screen, "#101625")
+  game.rect(
+    screen,
+    paddleX - paddleWidth / 2,
+    paddleY,
+    paddleWidth,
+    paddleHeight,
+    "#4ade80"
+  )
+  game.circle(screen, dotX, dotY, dotRadius, "#fb7185")
+  game.text(screen, "Score: {score}", 16, 14, "#f8fafc", 20)
+  game.text(screen, "Best: {best}", 16, 42, "#94a3b8", 16)
+  if not playing
+    game.text(screen, "Game over. Press Space or tap to restart.", 90, height / 2 + 30, "#f8fafc", 20)
+  else
+    game.text(screen, "Move: arrows, A and D, or touch", 16, height - 30, "#64748b", 15)
+  end
+end
+
+function update(frame)
+  if not playing
+    restartWait = restartWait - frame.dt
+    if restartWait <= 0 and (game.key_down(screen, "space") or game.touch_active(screen))
+      start_game()
+    end
+    draw_scene()
+    return
+  end
+
+  let move = 0
+  if game.key_down(screen, "left") or game.key_down(screen, "a")
+    move = move - 1
+  end
+  if game.key_down(screen, "right") or game.key_down(screen, "d")
+    move = move + 1
+  end
+  paddleX = paddleX + move * 430 * frame.dt
+  if game.touch_active(screen)
+    paddleX = game.touch_x(screen)
+  end
+  paddleX = clamp(value = paddleX, low = paddleWidth / 2, high = width - paddleWidth / 2)
+
+  dotY = dotY + fallSpeed * frame.dt
+  let dx = dotX - paddleX
+  if dotY + dotRadius >= paddleY and dotY - dotRadius <= paddleY + paddleHeight and dx > -paddleWidth / 2 and dx < paddleWidth / 2
+    score = score + 1
+    if score > best
+      best = score
+    end
+    reset_dot()
+  else if dotY - dotRadius > height
+    playing = false
+    restartWait = 0.35
+  end
+
+  draw_scene()
+end
+
+start_game()
+game.on_frame(screen, update)

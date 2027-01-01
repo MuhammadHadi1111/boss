@@ -1,0 +1,67 @@
+# A small to-do page.
+# Build: boss build examples/todo.boss --html
+# Then open examples/todo.html in a browser.
+import "page" as page
+import "list" as list
+import "text" as text
+
+let todos = ["Learn Boss", "Build a page"]
+
+let body = page.body()
+let title = page.create("h1")
+page.set_text(title, "My to-do list")
+page.append(body, title)
+
+let form = page.create("form")
+let label = page.create("label")
+page.set_text(label, "New item: ")
+let inputBox = page.create("input")
+page.set_style(inputBox, "margin", "0 8px")
+let addButton = page.create("button")
+page.set_text(addButton, "Add")
+page.append(form, label)
+page.append(form, inputBox)
+page.append(form, addButton)
+page.append(body, form)
+
+let listBox = page.create("ul")
+page.append(body, listBox)
+
+function draw()
+  page.clear(listBox)
+  let index = 0
+  for item in todos
+    let removeAt = index
+    let row = page.create("li")
+    let textBox = page.create("span")
+    page.set_text(textBox, item)
+    page.append(row, textBox)
+    let removeButton = page.create("button")
+    page.set_text(removeButton, "Remove")
+    page.set_style(removeButton, "margin-left", "10px")
+    page.on_click(removeButton, function(event)
+      list.remove_at(todos, removeAt)
+      draw()
+    end)
+    page.append(row, removeButton)
+    page.append(listBox, row)
+    index = index + 1
+  end
+end
+
+function add_item()
+  let value = text.trim(page.value(inputBox))
+  if len(value) == 0
+    return
+  end
+  list.push(todos, value)
+  page.set_value(inputBox, "")
+  draw()
+end
+
+page.on_submit(form, function(event)
+  add_item()
+end)
+
+page.set_title("Boss to-do list")
+draw()
