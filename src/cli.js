@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import crypto from "node:crypto";
+import { spawnSync } from "node:child_process";
 import {
   BossError,
   formatBossError,
@@ -24,6 +26,7 @@ import { fixSource } from "./fixes.js";
 import { minifyCode } from "./minify.js";
 import { docMarkdown, collectTools } from "./docgen.js";
 import { TEMPLATES, projectFiles } from "./scaffold.js";
+import { compileNativeFile, NATIVE_MODULES } from "./native.js";
 
 const VERSION = "1.0.0";
 const CACHE_VERSION = "boss-test-cache-1";
@@ -33,10 +36,12 @@ function helpText() {
 
 Usage:
   boss run file.boss                 Run a Boss program on Node.js.
+  boss run file.boss --native        Build and run a native program. Use -n too.
   boss check file.boss               Check syntax and types only.
   boss build file.boss               Write a JavaScript file next to the source.
   boss build file.boss --html        Write a ready HTML page.
   boss build file.boss --min         Write a smaller file with .min.js.
+  boss build file.boss --native      Write a native program with a C compiler. Use -n too.
   boss build file.boss --out path    Write to a chosen path.
   boss test file.boss                Run the test blocks in a file.
   boss fmt file.boss                 Format a file. Add --check to test only.
@@ -54,6 +59,7 @@ Usage:
 
 Give example commands:
   boss run examples/hello.boss
+  boss build examples/hello.boss --native
   boss build examples/todo.boss --html
   boss test my_tests.boss
   boss run examples/agent.boss
@@ -153,11 +159,13 @@ function parseBuildArgs(args) {
   let file = null;
   let html = false;
   let min = false;
+  let native = false;
   let out = null;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === "--html") html = true;
     else if (arg === "--min") min = true;
+    else if (arg === "--native" || arg === "-n") native = true;
     else if (arg === "--out" || arg === "-o") {
       if (i + 1 >= args.length) return { error: "Use --out with a path." };
       out = args[i + 1];
@@ -171,15 +179,142 @@ function parseBuildArgs(args) {
     }
   }
   if (file === null) return { error: "boss build needs a .boss file." };
-  return { file, html, out, min };
+  if (native && (html || min)) {
+    return {
+      error: "boss build --native cannot be used with --html or --min.",
+      hint: "Use boss build file.boss --native, or use --html or --min without --native.",
+    };
+  }
+  return { file, html, out, min, native };
+}
+
+function cCompilerCandidates() {
+  const list = [];
+  const env = process.env.CC;
+  if (typeof env === "string" && env.trim().length > 0) {
+    const parts = env.trim().split(/\s+/);
+    list.push({ command: parts[0], extra: parts.slice(1) });
+  }
+  for (const name of ["gcc", "cc", "clang"]) list.push({ command: name, extra: [] });
+  return list;
+}
+
+function findCCompiler() {
+  for (const candidate of cCompilerCandidates()) {
+    const probe = spawnSync(candidate.command, ["--version"], {
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    if (!probe.error && probe.status === 0) return candidate;
+  }
+  return null;
+}
+
+function nativeRuntimeFiles() {
+  return {
+    header: fs.readFileSync(new URL("./native/boss_runtime.h", import.meta.url), "utf8"),
+    runtime: fs.readFileSync(new URL("./native/boss_runtime.c", import.meta.url), "utf8"),
+    modules: fs.readFileSync(new URL("./native/boss_modules.c", import.meta.url), "utf8"),
+  };
+}
+
+function buildNativeProgram(file, outPath) {
+  let compiled;
+  try {
+    compiled = compileNativeFile(file);
+  } catch (err) {
+    return { ok: false, error: errorText(err) };
+  }
+  const compiler = findCCompiler();
+  if (compiler === null) {
+    return {
+      ok: false,
+      error: `Boss error E090 in ${file} at line 1, column 1\nI cannot find a C compiler to make a native program.\nWhat to do: Install gcc (or clang), or set the CC variable to a C compiler. Then try again.`,
+    };
+  }
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "boss-native-"));
+  try {
+    const files = nativeRuntimeFiles();
+    fs.writeFileSync(path.join(tempDir, "boss_runtime.h"), files.header, "utf8");
+    fs.writeFileSync(path.join(tempDir, "boss_runtime.c"), files.runtime, "utf8");
+    fs.writeFileSync(path.join(tempDir, "boss_modules.c"), files.modules, "utf8");
+    const programC = path.join(tempDir, "program.c");
+    fs.writeFileSync(programC, compiled.code, "utf8");
+    const absoluteOut = path.resolve(outPath);
+    fs.mkdirSync(path.dirname(absoluteOut), { recursive: true });
+    const args = [
+      ...compiler.extra,
+      "-O2",
+      "-std=c11",
+      "-I",
+      tempDir,
+      "-o",
+      absoluteOut,
+      programC,
+      path.join(tempDir, "boss_runtime.c"),
+      path.join(tempDir, "boss_modules.c"),
+      "-lm",
+    ];
+    const result = spawnSync(compiler.command, args, {
+      encoding: "utf8",
+      timeout: 120000,
+    });
+    if (result.error || result.status !== 0) {
+      const detail = result.error
+        ? result.error.message
+        : `${result.stderr || ""}${result.stdout || ""}`.trim().slice(0, 1200);
+      return {
+        ok: false,
+        error: `Boss error E090 in ${file} at line 1, column 1\nThe C compiler could not build this program.\nWhat to do: Check that the C compiler works, then try again.\n${detail}`,
+      };
+    }
+    return { ok: true };
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runNative(file) {
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "boss-native-run-"));
+  const binary = path.join(runDir, process.platform === "win32" ? "program.exe" : "program");
+  try {
+    const built = buildNativeProgram(file, binary);
+    if (!built.ok) {
+      console.error(built.error);
+      return 1;
+    }
+    const result = spawnSync(binary, [], { stdio: "inherit" });
+    if (result.error) {
+      console.error(`Boss error E090 in ${file} at line 1, column 1\nI cannot start the native program.\nWhat to do: Check that the C compiler works, then try again.\n${result.error.message}`);
+      return 1;
+    }
+    return result.status === null ? 1 : result.status;
+  } finally {
+    fs.rmSync(runDir, { recursive: true, force: true });
+  }
 }
 
 async function buildFile(args) {
   const parsed = parseBuildArgs(args);
   if (parsed.error) {
-    return cliError(parsed.error, "Use boss build file.boss [--html] [--min] [--out path].");
+    return cliError(
+      parsed.error,
+      parsed.hint || "Use boss build file.boss [--html] [--min] [--native] [--out path].",
+    );
   }
-  const { file, html, out, min } = parsed;
+  const { file, html, out, min, native } = parsed;
+  if (native) {
+    const ext = path.extname(file);
+    const base = ext ? file.slice(0, -ext.length) : file;
+    const outPath = out || base;
+    const result = buildNativeProgram(file, outPath);
+    if (!result.ok) {
+      console.error(result.error);
+      return 1;
+    }
+    console.log(`Wrote ${outPath}`);
+    return 0;
+  }
   let compiled;
   try {
     compiled = compileFile(file, { mode: "build" });
@@ -389,6 +524,7 @@ function listModulesCommand(args) {
         returns: info.returns,
       })),
       constants: STDLIB_CONSTANTS[name] || {},
+      native: NATIVE_MODULES.has(name),
     }));
     const globals = Object.entries(GLOBAL_FUNCTIONS).map(([name, info]) => ({
       name,
@@ -403,6 +539,7 @@ function listModulesCommand(args) {
   console.log(`Boss modules (${names.length}):`);
   for (const name of names) {
     console.log(name);
+    console.log(`  native build: ${NATIVE_MODULES.has(name) ? "yes" : "no"}`);
     for (const [fnName, info] of Object.entries(STDLIB_MODULES[name])) {
       console.log(`  ${signatureText(`${name}.${fnName}`, info)} -> ${info.returns}`);
     }
@@ -415,6 +552,8 @@ function listModulesCommand(args) {
   for (const [name, info] of Object.entries(GLOBAL_FUNCTIONS)) {
     console.log(`  ${signatureText(name, info)} -> ${info.returns}`);
   }
+  console.log("");
+  console.log("All global functions work in native builds. The env map is a global in native builds too.");
   return 0;
 }
 
@@ -960,10 +1099,21 @@ export async function main(argv) {
     return 0;
   }
   if (command === "run") {
-    if (rest.length !== 1) {
+    let native = false;
+    const files = [];
+    for (const arg of rest) {
+      if (arg === "--native" || arg === "-n") native = true;
+      else if (arg.startsWith("--")) {
+        return cliError(`I do not know the option '${arg}'.`, "Write boss run file.boss, or boss run file.boss --native.");
+      } else {
+        files.push(arg);
+      }
+    }
+    if (files.length !== 1) {
       return cliError("boss run needs one .boss file.", "Write boss run file.boss.");
     }
-    return await runFile(rest[0]);
+    if (native) return await runNative(files[0]);
+    return await runFile(files[0]);
   }
   if (command === "check") {
     return await checkFiles(rest);
