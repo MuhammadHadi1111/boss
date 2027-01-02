@@ -9,7 +9,7 @@ Read the lessons in order. Each lesson has one short program. Save each program 
 - Install Node.js 22 or newer.
 - Open a terminal in the Boss project folder.
 - In this folder, run commands as `./boss run hello.boss`. To type `boss` instead, run `npm link` one time. This guide writes `boss`.
-- If Boss finds a problem, it stops and shows `Boss error in ...` with the line and a `What to do:` line. Read that line and fix the program.
+- If Boss finds a problem, it stops and shows `Boss error E0xx in ...` with the line and a `What to do:` line. The code (like `E030`) names the kind of problem. Read that line and fix the program.
 
 ## Lesson 1: Your first program
 
@@ -387,10 +387,191 @@ A `tool` block describes one action for an agent. The first line gives the tool 
 
 `boss tools` prints the tool list as JSON. `boss call` runs one tool with JSON input and prints JSON. If the input is wrong, the answer has `"ok": false` and a clear message.
 
+## Lesson 10: Test your code
+
+Save this program as `tests.boss`:
+
+```boss
+function add(a: number, b: number) returns number
+  return a + b
+end
+
+test "adds two numbers"
+  check_equal(add(2, 3), 5)
+end
+
+test "adds zero"
+  check_equal(add(7, 0), 7, "seven plus zero should be seven")
+end
+```
+
+Run the tests:
+
+```bash
+boss test tests.boss
+```
+
+Output:
+
+```text
+Boss test tests.boss
+PASS adds two numbers
+PASS adds zero
+2 tests: 2 passed, 0 failed
+```
+
+A `test` block runs only with `boss test`. `check_equal(actual, expected)` fails when the two values are not equal. `check(true or false, "message")` fails when the condition is `false`. A failed test prints the line and a `What to do:` line.
+
+Run `boss test tests.boss` again. The answer is `SKIP tests.boss (unchanged since last pass)` because Boss saved the passing result in the `.boss-cache/` folder. Change the file and run again to run the tests for real. To skip the cache on purpose, write `boss test tests.boss --no-cache`. `boss run tests.boss` ignores test blocks.
+
+## Lesson 11: Dates and regex
+
+Save this program as `dates.boss`:
+
+```boss
+import "date" as date
+import "regex" as regex
+
+let day = date.parse("2027-01-02")
+print(date.format(day, "YYYY/MM/DD"))
+print(date.format(date.add_days(day, 30), "YYYY-MM-DD"))
+print(date.compare(day, date.parse("2027-01-03")))
+print(regex.test("Boss 2", "\\d+"))
+print(regex.find_all("a1 b22", "\\d+"))
+print(regex.replace("a-b-c", "-", ":"))
+```
+
+Run it:
+
+```bash
+boss run dates.boss
+```
+
+Output:
+
+```text
+2027/01/02
+2027-02-01
+-1
+true
+["1", "22"]
+a:b:c
+```
+
+A date is a map with `year`, `month`, `day`, `hour`, `minute`, `second`, and `millisecond`, in UTC. `date.now()` gives the current date. `date.make(2027, 1, 2)` makes one. `date.add_days(day, 30)` returns a new date 30 days later. `date.compare(first, second)` gives `-1`, `0`, or `1`. `date.days_between(first, second)` counts whole days between two dates.
+
+A regex is a pattern for finding parts of text. `\\d` means one digit and `+` means one or more. `regex.test` says true or false. `regex.find` gives the first match or `null`. `regex.find_all` gives a list. `regex.groups` gives the parts inside round brackets. `regex.replace` and `regex.split` work with a pattern. `regex.escape(text)` makes normal text safe to use as a pattern. Add `"i"` as the last input to ignore upper and lower case.
+
+## Lesson 12: More text, list, and map helpers
+
+Save this program as `helpers.boss`:
+
+```boss
+import "text" as text
+import "list" as list
+import "map" as map
+
+print(text.capitalize("boss"), text.words("Boss is fun"))
+print(text.pad_start("7", 3, "0"), text.reverse("abc"))
+print(text.count("banana", "a"), text.last_index_of("banana", "a"))
+print(list.sum([1, 2, 3]), list.unique([1, 2, 1]))
+print(list.first([5, 6]), list.last([5, 6]))
+let entries = [{key: "name", value: "Mina"}]
+print(map.from_entries(entries))
+```
+
+Run it:
+
+```bash
+boss run helpers.boss
+```
+
+Output:
+
+```text
+Boss ["Boss", "is", "fun"]
+007 cba
+3 5
+6 [1, 2]
+5 6
+{"name": "Mina"}
+```
+
+The `text` module adds `capitalize`, `pad_start`, `pad_end`, `lines`, `words`, `last_index_of`, `reverse`, and `count`. The `list` module adds `first`, `last`, `sum`, `unique`, `clear`, and `flatten`. The `map` module adds `copy`, `clear`, and `from_entries`. Run `boss list-modules` to see every function.
+
+## Lesson 13: Format, lint, fix, explain, and check
+
+Save this program as `clean.boss`:
+
+```boss
+let name = "Mina"
+print("Hi, {name}!")
+```
+
+Try these commands:
+
+```bash
+boss fmt clean.boss
+boss fmt clean.boss --check
+boss lint clean.boss
+boss check clean.boss
+boss explain E030
+```
+
+- `boss fmt` fixes indentation, blank lines, and the last line of a file. With `--check` it only tells you if the file needs a change.
+- `boss lint` prints warnings without stopping. `W001` is a name that is never used, `W002` is a name that hides another name, `W003` is an empty block, and `W004` is a catch block that does nothing.
+- `boss check` reads the file and checks syntax and types, but does not run the program. It prints `clean.boss is OK.` when the file is good.
+- `boss explain E030` tells you what a type error means and how to fix it. Run `boss explain` with no code to see all error codes.
+- `boss fix` repairs small safe mistakes. It removes `;` (or turns it into a line break), changes `!` to `not`, changes `&&` and `&` to `and`, changes `||` and `|` to `or`, and changes `//` comments to `#`. It only changes signs outside text and comments. Run it on a file like `boss fix myslip.boss`.
+
+## Lesson 14: New projects, docs, and modules
+
+Make a new project folder with one command:
+
+```bash
+boss new my_app
+boss new my_page --template web
+boss new my_game --template game
+```
+
+`boss new my_app` makes `my_app/main.boss`, a small command line program. Run it with `boss run my_app/main.boss`. The `web` template makes a page. The `game` template makes a small game. Build those with `boss build my_page/main.boss --html` and open the HTML file in a browser.
+
+List the built-in modules:
+
+```bash
+boss list-modules
+boss list-modules --json
+```
+
+Make a Markdown reference for the modules and the tools in a file:
+
+```bash
+boss doc
+boss doc examples/agent.boss --out reference.md
+```
+
+`boss doc` without a file writes a complete reference for the global functions and all modules. With a file it adds every `tool` block in that file, with each input and its description.
+
+## Lesson 15: Smaller builds, sharing, and the playground
+
+Build a smaller JavaScript file:
+
+```bash
+boss build examples/hello.boss --min
+```
+
+This writes `examples/hello.min.js`. The `--min` option removes comments, blank lines, and leading spaces from the generated file. It runs the same as the normal build. With `--html`, it writes a smaller `.min.html` page. [docs/benchmarks.md](benchmarks.md) has the measured sizes and times.
+
+Open the playground at https://muhammadhadi1111.github.io/boss/. Pick an example from the list and press **Run**. Plain programs show their output under the code. Programs that use `page` or `game` run inside a small sandboxed frame on the page, so you can click and play right there. Press **Share** to copy a link with your code inside it. Open the link on any device to see the same code.
+
+The guide you are reading is on the website too: https://muhammadhadi1111.github.io/boss/guide.html
+
+For AI agents, read `skills/boss/SKILL.md` or `AGENTS.md` in the project. They list the files, syntax, commands, the full standard library, how to run tests, and how to call tools with `boss tools` and `boss call`.
+
 ## What to learn next
 
 - Read the six files in `examples/`. They are complete programs for the command line, a to-do page, a website, a game, and agent tools.
-- Try the live prompt: run `boss repl`, type Boss code, and press Enter. Type `exit` to quit.
+- Try the live prompt: run `boss repl`, type Boss code, and press Enter. Names stay between lines, and blocks can take more than one line. Type `exit` to quit.
 - Use a type hint when a value must have one type. The type names are `number`, `text`, `boolean`, `list`, `map`, `function`, `nothing`, and `any`.
 - Use `try` and `catch` to handle an error on purpose:
 
@@ -402,4 +583,4 @@ catch problem
 end
 ```
 
-- The built-in modules are `text`, `list`, `map`, `math`, `random`, `time`, `json`, `page`, `game`, `files`, and `web`. Run `boss help` for the command list.
+- The built-in modules are `text`, `list`, `map`, `math`, `random`, `time`, `date`, `regex`, `json`, `page`, `game`, `files`, and `web`. Run `boss help` for the command list, or `boss list-modules` for the functions.

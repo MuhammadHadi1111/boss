@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boss guide</title>
+<link rel="stylesheet" href="playground.css">
+</head>
+<body class="guide-page">
+<header class="top">
+  <a class="brand" href="index.html">Boss</a>
+  <nav>
+    <a href="index.html">Playground</a>
+    <a href="guide.html">Guide</a>
+  </nav>
+</header>
+<main class="guide">
+<h1>The Boss guide</h1>
+<p>Boss is a small language for people who are new to code. You write files that end in <code>.boss</code>. You close a block with <code>end</code>. You do not write semicolons. Boss turns your program into JavaScript.</p>
+<p>Read the lessons in order. Each lesson has one short program. Save each program in a file with the name shown, then run it with the command shown.</p>
+<h2>Before you start</h2>
+<ul>
+<li>Install Node.js 22 or newer.</li>
+<li>Open a terminal in the Boss project folder.</li>
+<li>In this folder, run commands as <code>./boss run hello.boss</code>. To type <code>boss</code> instead, run <code>npm link</code> one time. This guide writes <code>boss</code>.</li>
+<li>If Boss finds a problem, it stops and shows <code>Boss error E0xx in ...</code> with the line and a <code>What to do:</code> line. The code (like <code>E030</code>) names the kind of problem. Read that line and fix the program.</li>
+</ul>
+<h2>Lesson 1: Your first program</h2>
+<p>Save this program as <code>hello.boss</code>:</p>
+<pre><code class="lang-boss">print(&quot;Hello from Boss!&quot;)</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run hello.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Hello from Boss!</code></pre>
+<p><code>print</code> shows a value on the screen. Text goes inside double quotes. A line that starts with <code>#</code> is a comment, and Boss skips it.</p>
+<h2>Lesson 2: Values</h2>
+<p>Save this program as <code>values.boss</code>:</p>
+<pre><code class="lang-boss">let name = &quot;Mina&quot;
+let age = 12
+let happy = true
+let note = null
+let next_age = age + 1
+
+print(&quot;{name} is {age} years old.&quot;)
+print(&quot;Next year: {next_age}&quot;)
+print(&quot;Happy: {happy}&quot;)
+print(&quot;Note: {note}&quot;)</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run values.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Mina is 12 years old.
+Next year: 13
+Happy: true
+Note: null</code></pre>
+<p><code>let</code> makes a named value. You can change it later. <code>const</code> makes a value that never changes.</p>
+<p>Boss has these simple values:</p>
+<ul>
+<li>A number, like <code>12</code> or <code>3.5</code>.</li>
+<li>Text, like <code>&quot;Mina&quot;</code>.</li>
+<li>A boolean: <code>true</code> or <code>false</code>.</li>
+<li><code>null</code>, which means &quot;no value&quot;.</li>
+</ul>
+<p>Text between <code>{</code> and <code>}</code> puts a value inside the text. To show literal braces, write <code>{{</code> and <code>}}</code>.</p>
+<p>You can add a type hint after a name. For example, <code>let age: number = 12</code>. The hint is optional. Boss checks it and gives a clear error when the value has the wrong type.</p>
+<h2>Lesson 3: Choices</h2>
+<p>Save this program as <code>choices.boss</code>:</p>
+<pre><code class="lang-boss">let score = 7
+
+if score &gt;= 10
+  print(&quot;Great!&quot;)
+else if score &gt;= 5
+  print(&quot;Good job.&quot;)
+else
+  print(&quot;Keep trying.&quot;)
+end</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run choices.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Good job.</code></pre>
+<p><code>if</code> runs the lines below it only when the condition is <code>true</code>. <code>else if</code> checks another condition. <code>else</code> runs when nothing else matched. Every <code>if</code> block ends with <code>end</code>.</p>
+<p>You can compare values with <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, and <code>&gt;=</code>. Join two conditions with <code>and</code> or <code>or</code>, and flip one with <code>not</code>. A condition must be <code>true</code> or <code>false</code>.</p>
+<p>Try changing <code>score</code> to <code>12</code> and run the program again.</p>
+<h2>Lesson 4: Loops</h2>
+<p>Save this program as <code>loops.boss</code>:</p>
+<pre><code class="lang-boss">for step in 1 to 3
+  print(&quot;Count: {step}&quot;)
+end
+
+let countdown = 2
+while countdown &gt; 0
+  print(&quot;Left: {countdown}&quot;)
+  countdown = countdown - 1
+end</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run loops.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Count: 1
+Count: 2
+Count: 3
+Left: 2
+Left: 1</code></pre>
+<p>A <code>for ... in ... to ...</code> loop counts from the first number to the last number. <code>4 to 1</code> counts down. You can also loop over a list, text, or map with <code>for item in items</code>.</p>
+<p>A <code>while</code> loop runs again and again while its condition is <code>true</code>. Use <code>break</code> to leave a loop early, and <code>continue</code> to jump to the next round.</p>
+<h2>Lesson 5: Functions</h2>
+<p>Save this program as <code>functions.boss</code>:</p>
+<pre><code class="lang-boss">function greet(name: text, greeting: text = &quot;Hello&quot;) returns text
+  return &quot;{greeting}, {name}!&quot;
+end
+
+print(greet(&quot;Mina&quot;))
+print(greet(name = &quot;Omar&quot;, greeting = &quot;Welcome&quot;))
+
+function make_counter()
+  let count = 0
+  return function()
+    count = count + 1
+    return count
+  end
+end
+
+let next = make_counter()
+print(next())
+print(next())</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run functions.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Hello, Mina!
+Welcome, Omar!
+1
+2</code></pre>
+<p>A <code>function</code> groups lines and gives them a name. <code>return</code> sends a value back. <code>greeting: text = &quot;Hello&quot;</code> is an optional input with a default value.</p>
+<p>You can give inputs by position, like <code>greet(&quot;Mina&quot;)</code>, or by name, like <code>greet(name = &quot;Omar&quot;, greeting = &quot;Welcome&quot;)</code>. Named inputs are easier to read.</p>
+<p>The function inside <code>make_counter</code> remembers <code>count</code> after <code>make_counter</code> returns. This is called a closure. Each call to <code>next</code> adds one to the same <code>count</code>.</p>
+<h2>Lesson 6: Lists and maps</h2>
+<p>Save this program as <code>collections.boss</code>:</p>
+<pre><code class="lang-boss">import &quot;list&quot; as list
+import &quot;map&quot; as map
+
+let fruits = [&quot;apple&quot;, &quot;banana&quot;]
+list.push(fruits, &quot;cherry&quot;)
+
+for fruit in fruits
+  print(fruit)
+end
+
+print(list.sorted(fruits))
+
+let stock = {apple: 2, banana: 0}
+map.set(stock, &quot;cherry&quot;, 5)
+print(map.get(stock, &quot;banana&quot;, 0))
+print(map.has(stock, &quot;apple&quot;), len(stock))</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run collections.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">apple
+banana
+cherry
+[&quot;apple&quot;, &quot;banana&quot;, &quot;cherry&quot;]
+0
+true 3</code></pre>
+<p>A list holds values in order: <code>[&quot;apple&quot;, &quot;banana&quot;]</code>. The first item is at index <code>0</code>. You can read an item with <code>fruits[0]</code> and change it with <code>fruits[0] = &quot;pear&quot;</code>.</p>
+<p>A map holds values under keys: <code>{apple: 2, banana: 0}</code>. Read a key with <code>stock[&quot;apple&quot;]</code> or <code>stock.apple</code>. <code>map.get(stock, &quot;banana&quot;, 0)</code> uses <code>0</code> when the key is missing.</p>
+<p><code>len</code> gives the number of items in a list, map, or text. The <code>list</code> and <code>map</code> modules have more helpers, such as <code>list.push</code>, <code>list.pop</code>, <code>list.sorted</code>, <code>map.keys</code>, and <code>map.remove</code>.</p>
+<h2>Lesson 7: A small page</h2>
+<p>Save this program as <code>page.boss</code>:</p>
+<pre><code class="lang-boss">import &quot;page&quot; as page
+
+page.set_title(&quot;My first page&quot;)
+let body = page.body()
+
+let title = page.create(&quot;h1&quot;)
+page.set_text(title, &quot;Hello from Boss&quot;)
+page.append(body, title)
+
+let line = page.create(&quot;p&quot;)
+page.set_text(line, &quot;Click the button to change this text.&quot;)
+page.append(body, line)
+
+let button = page.create(&quot;button&quot;)
+page.set_text(button, &quot;Click me&quot;)
+page.append(body, button)
+
+let clicks = 0
+page.on_click(button, function()
+  clicks = clicks + 1
+  page.set_text(line, &quot;You clicked {clicks} time.&quot;)
+end)</code></pre>
+<p>Build the page:</p>
+<pre><code class="lang-bash">boss build page.boss --html</code></pre>
+<p>Open <code>page.html</code> in a browser. Click the button. The text changes to &quot;You clicked 1 time.&quot;, then &quot;You clicked 2 time.&quot;, and so on.</p>
+<p><code>page.body()</code> is the page itself. <code>page.create</code> makes a new page element, such as a heading, paragraph, or button. <code>page.append</code> places one element inside another. <code>page.on_click</code> runs your function each time the button is clicked.</p>
+<p>Boss waits for each page call to finish by itself. You do not need extra words for that.</p>
+<h2>Lesson 8: A small game</h2>
+<p>Save this program as <code>game.boss</code>:</p>
+<pre><code class="lang-boss">import &quot;game&quot; as game
+
+let screen = game.open(480, 320)
+let x = 240
+let y = 160
+
+function update(frame)
+  if game.key_down(screen, &quot;left&quot;)
+    x = x - 180 * frame.dt
+  end
+  if game.key_down(screen, &quot;right&quot;)
+    x = x + 180 * frame.dt
+  end
+  if game.key_down(screen, &quot;up&quot;)
+    y = y - 180 * frame.dt
+  end
+  if game.key_down(screen, &quot;down&quot;)
+    y = y + 180 * frame.dt
+  end
+  if game.touch_active(screen)
+    x = game.touch_x(screen)
+    y = game.touch_y(screen)
+  end
+
+  if x &lt; 18
+    x = 18
+  end
+  if x &gt; 462
+    x = 462
+  end
+  if y &lt; 18
+    y = 18
+  end
+  if y &gt; 302
+    y = 302
+  end
+
+  game.clear(screen, &quot;#111827&quot;)
+  game.circle(screen, x, y, 18, &quot;#f59e0b&quot;)
+  game.text(screen, &quot;Move with arrows or touch.&quot;, 16, 16, &quot;#ffffff&quot;, 16)
+end
+
+game.on_frame(screen, update)</code></pre>
+<p>Build the game:</p>
+<pre><code class="lang-bash">boss build game.boss --html</code></pre>
+<p>Open <code>game.html</code> in a browser. Move the orange circle with the arrow keys, or touch and drag on the screen.</p>
+<p><code>game.open(480, 320)</code> makes a canvas that is 480 pixels wide and 320 pixels high. <code>game.on_frame</code> calls <code>update</code> for each frame of the game. <code>frame.dt</code> is the time since the last frame in seconds, so <code>180 * frame.dt</code> moves the circle 180 pixels in one second.</p>
+<p><code>game.clear</code> clears the screen. Then the program draws one circle and one line of text. The four <code>if</code> blocks keep the circle inside the screen.</p>
+<h2>Lesson 9: An agent tool</h2>
+<p>Save this program as <code>agent.boss</code>:</p>
+<pre><code class="lang-boss">import &quot;text&quot; as text
+
+tool &quot;count_words&quot; with &quot;Count the words in a sentence.&quot;
+  input sentence: text, &quot;The sentence to count.&quot;
+  returns number
+
+  let clean = text.trim(sentence)
+  if len(clean) == 0
+    return 0
+  end
+  return len(text.split(clean, &quot; &quot;))
+end</code></pre>
+<p>List the tool:</p>
+<pre><code class="lang-bash">boss tools agent.boss</code></pre>
+<p>Call it with JSON input:</p>
+<pre><code class="lang-bash">boss call agent.boss count_words '{&quot;sentence&quot;: &quot;Boss is easy to read&quot;}'</code></pre>
+<p>The result is:</p>
+<pre><code class="lang-json">{
+  &quot;ok&quot;: true,
+  &quot;result&quot;: 5
+}</code></pre>
+<p>A <code>tool</code> block describes one action for an agent. The first line gives the tool name and a short description. Each <code>input</code> line gives a name, a type, and a description. <code>returns</code> says what type the tool sends back.</p>
+<p><code>boss tools</code> prints the tool list as JSON. <code>boss call</code> runs one tool with JSON input and prints JSON. If the input is wrong, the answer has <code>&quot;ok&quot;: false</code> and a clear message.</p>
+<h2>Lesson 10: Test your code</h2>
+<p>Save this program as <code>tests.boss</code>:</p>
+<pre><code class="lang-boss">function add(a: number, b: number) returns number
+  return a + b
+end
+
+test &quot;adds two numbers&quot;
+  check_equal(add(2, 3), 5)
+end
+
+test &quot;adds zero&quot;
+  check_equal(add(7, 0), 7, &quot;seven plus zero should be seven&quot;)
+end</code></pre>
+<p>Run the tests:</p>
+<pre><code class="lang-bash">boss test tests.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Boss test tests.boss
+PASS adds two numbers
+PASS adds zero
+2 tests: 2 passed, 0 failed</code></pre>
+<p>A <code>test</code> block runs only with <code>boss test</code>. <code>check_equal(actual, expected)</code> fails when the two values are not equal. <code>check(true or false, &quot;message&quot;)</code> fails when the condition is <code>false</code>. A failed test prints the line and a <code>What to do:</code> line.</p>
+<p>Run <code>boss test tests.boss</code> again. The answer is <code>SKIP tests.boss (unchanged since last pass)</code> because Boss saved the passing result in the <code>.boss-cache/</code> folder. Change the file and run again to run the tests for real. To skip the cache on purpose, write <code>boss test tests.boss --no-cache</code>. <code>boss run tests.boss</code> ignores test blocks.</p>
+<h2>Lesson 11: Dates and regex</h2>
+<p>Save this program as <code>dates.boss</code>:</p>
+<pre><code class="lang-boss">import &quot;date&quot; as date
+import &quot;regex&quot; as regex
+
+let day = date.parse(&quot;2027-01-02&quot;)
+print(date.format(day, &quot;YYYY/MM/DD&quot;))
+print(date.format(date.add_days(day, 30), &quot;YYYY-MM-DD&quot;))
+print(date.compare(day, date.parse(&quot;2027-01-03&quot;)))
+print(regex.test(&quot;Boss 2&quot;, &quot;\\d+&quot;))
+print(regex.find_all(&quot;a1 b22&quot;, &quot;\\d+&quot;))
+print(regex.replace(&quot;a-b-c&quot;, &quot;-&quot;, &quot;:&quot;))</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run dates.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">2027/01/02
+2027-02-01
+-1
+true
+[&quot;1&quot;, &quot;22&quot;]
+a:b:c</code></pre>
+<p>A date is a map with <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code>, and <code>millisecond</code>, in UTC. <code>date.now()</code> gives the current date. <code>date.make(2027, 1, 2)</code> makes one. <code>date.add_days(day, 30)</code> returns a new date 30 days later. <code>date.compare(first, second)</code> gives <code>-1</code>, <code>0</code>, or <code>1</code>. <code>date.days_between(first, second)</code> counts whole days between two dates.</p>
+<p>A regex is a pattern for finding parts of text. <code>\\d</code> means one digit and <code>+</code> means one or more. <code>regex.test</code> says true or false. <code>regex.find</code> gives the first match or <code>null</code>. <code>regex.find_all</code> gives a list. <code>regex.groups</code> gives the parts inside round brackets. <code>regex.replace</code> and <code>regex.split</code> work with a pattern. <code>regex.escape(text)</code> makes normal text safe to use as a pattern. Add <code>&quot;i&quot;</code> as the last input to ignore upper and lower case.</p>
+<h2>Lesson 12: More text, list, and map helpers</h2>
+<p>Save this program as <code>helpers.boss</code>:</p>
+<pre><code class="lang-boss">import &quot;text&quot; as text
+import &quot;list&quot; as list
+import &quot;map&quot; as map
+
+print(text.capitalize(&quot;boss&quot;), text.words(&quot;Boss is fun&quot;))
+print(text.pad_start(&quot;7&quot;, 3, &quot;0&quot;), text.reverse(&quot;abc&quot;))
+print(text.count(&quot;banana&quot;, &quot;a&quot;), text.last_index_of(&quot;banana&quot;, &quot;a&quot;))
+print(list.sum([1, 2, 3]), list.unique([1, 2, 1]))
+print(list.first([5, 6]), list.last([5, 6]))
+let entries = [{key: &quot;name&quot;, value: &quot;Mina&quot;}]
+print(map.from_entries(entries))</code></pre>
+<p>Run it:</p>
+<pre><code class="lang-bash">boss run helpers.boss</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Boss [&quot;Boss&quot;, &quot;is&quot;, &quot;fun&quot;]
+007 cba
+3 5
+6 [1, 2]
+5 6
+{&quot;name&quot;: &quot;Mina&quot;}</code></pre>
+<p>The <code>text</code> module adds <code>capitalize</code>, <code>pad_start</code>, <code>pad_end</code>, <code>lines</code>, <code>words</code>, <code>last_index_of</code>, <code>reverse</code>, and <code>count</code>. The <code>list</code> module adds <code>first</code>, <code>last</code>, <code>sum</code>, <code>unique</code>, <code>clear</code>, and <code>flatten</code>. The <code>map</code> module adds <code>copy</code>, <code>clear</code>, and <code>from_entries</code>. Run <code>boss list-modules</code> to see every function.</p>
+<h2>Lesson 13: Format, lint, fix, explain, and check</h2>
+<p>Save this program as <code>clean.boss</code>:</p>
+<pre><code class="lang-boss">let name = &quot;Mina&quot;
+print(&quot;Hi, {name}!&quot;)</code></pre>
+<p>Try these commands:</p>
+<pre><code class="lang-bash">boss fmt clean.boss
+boss fmt clean.boss --check
+boss lint clean.boss
+boss check clean.boss
+boss explain E030</code></pre>
+<ul>
+<li><code>boss fmt</code> fixes indentation, blank lines, and the last line of a file. With <code>--check</code> it only tells you if the file needs a change.</li>
+<li><code>boss lint</code> prints warnings without stopping. <code>W001</code> is a name that is never used, <code>W002</code> is a name that hides another name, <code>W003</code> is an empty block, and <code>W004</code> is a catch block that does nothing.</li>
+<li><code>boss check</code> reads the file and checks syntax and types, but does not run the program. It prints <code>clean.boss is OK.</code> when the file is good.</li>
+<li><code>boss explain E030</code> tells you what a type error means and how to fix it. Run <code>boss explain</code> with no code to see all error codes.</li>
+<li><code>boss fix</code> repairs small safe mistakes. It removes <code>;</code> (or turns it into a line break), changes <code>!</code> to <code>not</code>, changes <code>&amp;&amp;</code> and <code>&amp;</code> to <code>and</code>, changes <code>||</code> and <code>|</code> to <code>or</code>, and changes <code>//</code> comments to <code>#</code>. It only changes signs outside text and comments. Run it on a file like <code>boss fix myslip.boss</code>.</li>
+</ul>
+<h2>Lesson 14: New projects, docs, and modules</h2>
+<p>Make a new project folder with one command:</p>
+<pre><code class="lang-bash">boss new my_app
+boss new my_page --template web
+boss new my_game --template game</code></pre>
+<p><code>boss new my_app</code> makes <code>my_app/main.boss</code>, a small command line program. Run it with <code>boss run my_app/main.boss</code>. The <code>web</code> template makes a page. The <code>game</code> template makes a small game. Build those with <code>boss build my_page/main.boss --html</code> and open the HTML file in a browser.</p>
+<p>List the built-in modules:</p>
+<pre><code class="lang-bash">boss list-modules
+boss list-modules --json</code></pre>
+<p>Make a Markdown reference for the modules and the tools in a file:</p>
+<pre><code class="lang-bash">boss doc
+boss doc examples/agent.boss --out reference.md</code></pre>
+<p><code>boss doc</code> without a file writes a complete reference for the global functions and all modules. With a file it adds every <code>tool</code> block in that file, with each input and its description.</p>
+<h2>Lesson 15: Smaller builds, sharing, and the playground</h2>
+<p>Build a smaller JavaScript file:</p>
+<pre><code class="lang-bash">boss build examples/hello.boss --min</code></pre>
+<p>This writes <code>examples/hello.min.js</code>. The <code>--min</code> option removes comments, blank lines, and leading spaces from the generated file. It runs the same as the normal build. With <code>--html</code>, it writes a smaller <code>.min.html</code> page. <a href="benchmarks.md">docs/benchmarks.md</a> has the measured sizes and times.</p>
+<p>Open the playground at https://muhammadhadi1111.github.io/boss/. Pick an example from the list and press <strong>Run</strong>. Plain programs show their output under the code. Programs that use <code>page</code> or <code>game</code> run inside a small sandboxed frame on the page, so you can click and play right there. Press <strong>Share</strong> to copy a link with your code inside it. Open the link on any device to see the same code.</p>
+<p>The guide you are reading is on the website too: https://muhammadhadi1111.github.io/boss/guide.html</p>
+<p>For AI agents, read <code>skills/boss/SKILL.md</code> or <code>AGENTS.md</code> in the project. They list the files, syntax, commands, the full standard library, how to run tests, and how to call tools with <code>boss tools</code> and <code>boss call</code>.</p>
+<h2>What to learn next</h2>
+<ul>
+<li>Read the six files in <code>examples/</code>. They are complete programs for the command line, a to-do page, a website, a game, and agent tools.</li>
+<li>Try the live prompt: run <code>boss repl</code>, type Boss code, and press Enter. Names stay between lines, and blocks can take more than one line. Type <code>exit</code> to quit.</li>
+<li>Use a type hint when a value must have one type. The type names are <code>number</code>, <code>text</code>, <code>boolean</code>, <code>list</code>, <code>map</code>, <code>function</code>, <code>nothing</code>, and <code>any</code>.</li>
+<li>Use <code>try</code> and <code>catch</code> to handle an error on purpose:</li>
+</ul>
+<pre><code class="lang-boss">try
+  print(1 / 0)
+catch problem
+  print(&quot;Oops: {problem.message}&quot;)
+end</code></pre>
+<ul>
+<li>The built-in modules are <code>text</code>, <code>list</code>, <code>map</code>, <code>math</code>, <code>random</code>, <code>time</code>, <code>date</code>, <code>regex</code>, <code>json</code>, <code>page</code>, <code>game</code>, <code>files</code>, and <code>web</code>. Run <code>boss help</code> for the command list, or <code>boss list-modules</code> for the functions.</li>
+</ul>
+</main>
+</body>
+</html>

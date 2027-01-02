@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boss playground</title>
+<meta name="description" content="Write and run Boss code in your browser. No install.">
+<link rel="stylesheet" href="playground.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">Boss</a>
+  <nav>
+    <a href="index.html">Playground</a>
+    <a href="guide.html">Guide</a>
+  </nav>
+</header>
+<main class="play">
+  <p class="lead">Write Boss code and press Run. It works in your browser. No install.</p>
+  <div class="row">
+    <select id="examples" aria-label="Pick an example">
+      <option value="">Pick an example...</option>
+    </select>
+    <button id="run" class="run" type="button">Run</button>
+    <button id="share" type="button">Share</button>
+  </div>
+  <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Boss code"></textarea>
+  <div id="frame-wrap" class="hidden-frame" hidden>
+    <div class="frame-label" id="frame-label">Your page</div>
+    <iframe id="frame" title="Boss page preview" sandbox="allow-scripts allow-modals"></iframe>
+  </div>
+  <div class="output-title">Output</div>
+  <pre id="output" aria-live="polite"></pre>
+  <p id="status"></p>
+</main>
+<script src="playground-engine.js"></script>
+<script src="playground-examples.js"></script>
+<script src="playground.js"></script>
+</body>
+</html>
