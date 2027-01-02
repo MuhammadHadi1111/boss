@@ -17,6 +17,14 @@ export const STDLIB_MODULES = {
     starts_with: sig(["text", "part"], 2, ["text", "text"], "boolean"),
     ends_with: sig(["text", "part"], 2, ["text", "text"], "boolean"),
     repeat: sig(["text", "count"], 2, ["text", "number"], "text"),
+    capitalize: sig(["text"], 1, ["text"], "text"),
+    pad_start: sig(["text", "width", "fill"], 2, ["text", "number", "text"], "text"),
+    pad_end: sig(["text", "width", "fill"], 2, ["text", "number", "text"], "text"),
+    lines: sig(["text"], 1, ["text"], "list"),
+    words: sig(["text"], 1, ["text"], "list"),
+    last_index_of: sig(["text", "part"], 2, ["text", "text"], "number"),
+    reverse: sig(["text"], 1, ["text"], "text"),
+    count: sig(["text", "part"], 2, ["text", "text"], "number"),
   },
   list: {
     push: sig(["list", "value"], 2, ["list", null], "list"),
@@ -33,6 +41,12 @@ export const STDLIB_MODULES = {
     map: sig(["list", "function"], 2, ["list", "function"], "list"),
     filter: sig(["list", "function"], 2, ["list", "function"], "list"),
     reduce: sig(["list", "initial", "function"], 3, ["list", null, "function"], null),
+    first: sig(["list"], 1, ["list"], null),
+    last: sig(["list"], 1, ["list"], null),
+    sum: sig(["list"], 1, ["list"], "number"),
+    unique: sig(["list"], 1, ["list"], "list"),
+    clear: sig(["list"], 1, ["list"], "list"),
+    flatten: sig(["list"], 1, ["list"], "list"),
   },
   map: {
     keys: sig(["map"], 1, ["map"], "list"),
@@ -43,6 +57,9 @@ export const STDLIB_MODULES = {
     set: sig(["map", "key", "value"], 3, ["map", "text", null], "map"),
     remove: sig(["map", "key"], 2, ["map", "text"], "map"),
     merged: sig(["first", "second"], 2, ["map", "map"], "map"),
+    copy: sig(["map"], 1, ["map"], "map"),
+    clear: sig(["map"], 1, ["map"], "map"),
+    from_entries: sig(["entries"], 1, ["list"], "map"),
   },
   math: {
     abs: sig(["value"], 1, ["number"], "number"),
@@ -68,6 +85,24 @@ export const STDLIB_MODULES = {
     now_ms: sig([], 0, [], "number"),
     sleep: sig(["milliseconds"], 1, ["number"], "nothing"),
     iso: sig(["milliseconds"], 1, ["number"], "text"),
+  },
+  date: {
+    now: sig([], 0, [], "map"),
+    make: sig(["year", "month", "day", "hour", "minute", "second"], 3, ["number", "number", "number", "number", "number", "number"], "map"),
+    parse: sig(["text"], 1, ["text"], "map"),
+    format: sig(["when", "pattern"], 1, ["map", "text"], "text"),
+    add_days: sig(["when", "days"], 2, ["map", "number"], "map"),
+    days_between: sig(["first", "second"], 2, ["map", "map"], "number"),
+    compare: sig(["first", "second"], 2, ["map", "map"], "number"),
+  },
+  regex: {
+    test: sig(["text", "pattern", "flags"], 2, ["text", "text", "text"], "boolean"),
+    find: sig(["text", "pattern", "flags"], 2, ["text", "text", "text"], "text"),
+    find_all: sig(["text", "pattern", "flags"], 2, ["text", "text", "text"], "list"),
+    groups: sig(["text", "pattern", "flags"], 2, ["text", "text", "text"], "list"),
+    replace: sig(["text", "pattern", "replacement", "flags"], 3, ["text", "text", "text", "text"], "text"),
+    split: sig(["text", "pattern", "flags"], 2, ["text", "text", "text"], "list"),
+    escape: sig(["text"], 1, ["text"], "text"),
   },
   json: {
     parse: sig(["text"], 1, ["text"], null),
@@ -146,6 +181,18 @@ export const STDLIB_MODULES = {
 
 export const STDLIB_CONSTANTS = {
   math: { pi: "number" },
+};
+
+export const GLOBAL_FUNCTIONS = {
+  print: sig(["value"], 0, [], "nothing"),
+  input: sig(["prompt"], 0, ["text"], "text"),
+  len: sig(["value"], 1, [null], "number"),
+  number: sig(["value"], 1, [null], "number"),
+  error: sig(["message"], 1, ["text"], "map"),
+  type_name: sig(["value"], 1, [null], "text"),
+  is_null: sig(["value"], 1, [null], "boolean"),
+  check: sig(["condition", "message"], 1, ["boolean", "text"], "nothing"),
+  check_equal: sig(["actual", "expected", "message"], 2, [null, null, "text"], "nothing"),
 };
 
 export const STDLIB_MODULE_NAMES = new Set(Object.keys(STDLIB_MODULES));

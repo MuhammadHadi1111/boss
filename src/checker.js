@@ -89,6 +89,20 @@ const GLOBAL_SIGS = {
     types: [null],
     returns: "boolean",
   },
+  check: {
+    name: "check",
+    params: ["condition", "message"],
+    required: 1,
+    types: ["boolean", "text"],
+    returns: "nothing",
+  },
+  check_equal: {
+    name: "check_equal",
+    params: ["actual", "expected", "message"],
+    required: 2,
+    types: [null, null, "text"],
+    returns: "nothing",
+  },
 };
 
 export function makeFunctionSig(name, params, returnType) {
@@ -153,12 +167,14 @@ export class Checker {
     this.rootScope = null;
   }
 
-  fail(loc, message, hint) {
+  fail(loc, message, hint, code = null) {
+    const id = code || classifyCheckError(message);
     throw new BossError(
       message,
       hint,
       { file: this.file, line: loc.line, column: loc.column },
       this.source,
+      id,
     );
   }
 
@@ -284,6 +300,7 @@ export class Checker {
   checkStatements(stmts, scope, ctx) {
     const pendingFunctions = [];
     const pendingTools = [];
+    const pendingTests = [];
 
     for (const stmt of stmts) {
       const decl = stmt.type === "ExportStmt" ? stmt.declaration : stmt;
@@ -312,6 +329,10 @@ export class Checker {
         pendingTools.push(stmt);
         continue;
       }
+      if (stmt.type === "TestStmt") {
+        pendingTests.push(stmt);
+        continue;
+      }
       const decl = stmt.type === "ExportStmt" ? stmt.declaration : stmt;
       if (decl.type === "FunctionDecl") continue;
       if (stmt.type === "ExportStmt") {
@@ -327,6 +348,20 @@ export class Checker {
     for (const tool of pendingTools) {
       this.checkTool(tool, scope);
     }
+    for (const test of pendingTests) {
+      this.checkTest(test, scope);
+    }
+  }
+
+  checkTest(test, outerScope) {
+    const testScope = new Scope(outerScope, `test ${test.name}`);
+    const childCtx = {
+      functionDepth: 1,
+      loopDepth: 0,
+      returnType: null,
+      functionName: `test ${test.name}`,
+    };
+    this.checkStatements(test.body, testScope, childCtx);
   }
 
   checkFunction(decl, outerScope) {
@@ -589,6 +624,8 @@ export class Checker {
       }
       case "ToolStmt":
         this.checkTool(stmt, scope);
+        return;
+      case "TestStmt":
         return;
       case "ImportStmt":
       case "ExportStmt":
@@ -1264,6 +1301,19 @@ export function checkProgram(program, options) {
   const checker = new Checker(options);
   checker.checkProgram(program);
   return checker;
+}
+
+function classifyCheckError(message) {
+  if (/cannot load the module|does not export|has no part named/.test(message)) return "E060";
+  if (/argument|can only call|is not a function/i.test(message)) return "E040";
+  if (
+    /cannot find the name|is already used|is a built-in name|cannot be used|cannot start with two underscores|cannot change|is used twice|The loop name|The tool input|cannot be changed|is read only|Modules are read only/.test(
+      message,
+    )
+  ) {
+    return "E020";
+  }
+  return "E030";
 }
 
 export { STDLIB_MODULE_NAMES };

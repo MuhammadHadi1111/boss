@@ -62,12 +62,14 @@ export class Parser {
     return tok;
   }
 
-  error(tok, message, hint) {
+  error(tok, message, hint, code = null) {
+    const id = code || (/missing end/i.test(message) ? "E011" : "E010");
     return new BossError(
       message,
       hint,
       { file: this.file, line: tok.line, column: tok.column },
       this.source,
+      id,
     );
   }
 
@@ -272,7 +274,48 @@ export class Parser {
       }
       return this.parseTool();
     }
+    if (
+      tok.kind === "IDENT" &&
+      tok.value === "test" &&
+      this.peek(1).kind === "STRING"
+    ) {
+      if (!topLevel) {
+        throw this.error(
+          tok,
+          "Test blocks must be at the top of the file.",
+          "Move this test to the top of the file, outside all blocks.",
+        );
+      }
+      return this.parseTest();
+    }
     return this.parseSimpleStatement();
+  }
+
+  parseTest() {
+    const tok = this.advance();
+    const nameInfo = this.parseStringPlain("test name");
+    if (nameInfo.text.trim().length === 0) {
+      throw this.error(
+        nameInfo.tok,
+        "The test name cannot be empty.",
+        'Write a short name in quotes, like test "adds two numbers".',
+      );
+    }
+    this.requireHeaderEnd("test");
+    const body = this.parseBlockUntil(["END"], tok, "test");
+    this.expect(
+      "END",
+      "This test is missing end",
+      "Add end on its own line to close the test.",
+    );
+    this.consumeLineEnd();
+    return {
+      type: "TestStmt",
+      name: nameInfo.text,
+      nameLoc: locOf(nameInfo.tok),
+      body,
+      loc: locOf(tok),
+    };
   }
 
   parseSimpleStatement() {

@@ -19,7 +19,8 @@ function __bossCreateRuntime(__initialSources) {
     const file = source_name(loc);
     const line = Number.isInteger(loc.l) ? loc.l : 1;
     const column = Number.isInteger(loc.c) ? loc.c : 1;
-    const out = [`Boss error in ${file} at line ${line}, column ${column}`];
+    const code = (err && err.code) || "E050";
+    const out = [`Boss error ${code} in ${file} at line ${line}, column ${column}`];
     const source = Number.isInteger(loc.f) ? sources[loc.f] : null;
     if (source && Array.isArray(source.lines) && source.lines[line - 1] !== undefined) {
       const text = String(source.lines[line - 1]).replace(/\t/g, "  ");
@@ -35,8 +36,16 @@ function __bossCreateRuntime(__initialSources) {
     return out.join("\n");
   }
 
+  function code_for_kind(kind) {
+    if (kind === "call") return "E040";
+    if (kind === "type") return "E030";
+    if (kind === "file") return "E060";
+    if (kind === "test") return "E080";
+    return "E050";
+  }
+
   class BossErr extends Error {
-    constructor(message, hint, loc, kind) {
+    constructor(message, hint, loc, kind, code) {
       super(message);
       this.name = "BossError";
       this.isBossError = true;
@@ -44,6 +53,7 @@ function __bossCreateRuntime(__initialSources) {
       this.hint = hint;
       this.loc = loc || { f: 0, l: 1, c: 1 };
       this.kind = kind || "runtime";
+      this.code = code || code_for_kind(this.kind);
       this.bossText = format_error(this);
     }
   }
@@ -332,6 +342,8 @@ function __bossCreateRuntime(__initialSources) {
     const line = args.map((item) => (typeof item === "string" ? item : repr(item, new Set()))).join(" ");
     if (is_node()) {
       process.stdout.write(`${line}\n`);
+    } else if (typeof globalThis !== "undefined" && typeof globalThis.__bossWrite === "function") {
+      globalThis.__bossWrite(line);
     } else if (typeof console !== "undefined") {
       console.log(line);
     }
@@ -364,13 +376,6 @@ function __bossCreateRuntime(__initialSources) {
   }
 
   async function input_impl(prompt, ctx) {
-    if (!is_node()) {
-      fail(
-        "input only works on the server (Node.js).",
-        "Use page input fields in a browser page, or run this program with boss run.",
-        ctx.loc,
-      );
-    }
     if (prompt === undefined) prompt = "";
     if (typeof prompt !== "string") {
       fail(
@@ -378,6 +383,17 @@ function __bossCreateRuntime(__initialSources) {
         'Write input("Your name: ").',
         ctx.loc,
         "type",
+      );
+    }
+    if (!is_node()) {
+      if (typeof window !== "undefined" && typeof window.prompt === "function") {
+        const answer = window.prompt(prompt);
+        return answer === null ? "" : answer;
+      }
+      fail(
+        "input only works on the server (Node.js).",
+        "Use page input fields in a browser page, or run this program with boss run.",
+        ctx.loc,
       );
     }
     if (rl === null) {
@@ -427,12 +443,34 @@ function __bossCreateRuntime(__initialSources) {
     return map;
   }
 
+  function check_impl(condition, message, ctx) {
+    need_bool(condition, ctx.loc);
+    if (message === undefined) message = "The check failed.";
+    need_text(message, "check", "message", ctx.loc);
+    if (!condition) {
+      fail(message, "Look at the values near this line. The check expected true.", ctx.loc, "test");
+    }
+    return null;
+  }
+
+  function check_equal_impl(actual, expected, message, ctx) {
+    if (message === undefined) message = null;
+    if (message !== null) need_text(message, "check_equal", "message", ctx.loc);
+    if (!deep_equal(actual, expected, new Map())) {
+      const detail = `expected ${repr(expected, new Set())}, but got ${repr(actual, new Set())}.`;
+      const text = message === null ? `Check failed: ${detail}` : `${message} (${detail})`;
+      fail(text, "Check the code or the expected value in this test, then try again.", ctx.loc, "test");
+    }
+    return null;
+  }
+
   function caught(value, loc) {
     const map = make_map();
     if (value && value.isBossError) {
       const at = value.loc || loc;
       map.message = value.message;
       map.kind = value.kind || "runtime";
+      map.code = value.code || code_for_kind(map.kind);
       map.file = source_name(at);
       map.line = at.l;
       map.column = at.c;
@@ -440,6 +478,7 @@ function __bossCreateRuntime(__initialSources) {
     }
     map.message = value && value.message ? value.message : String(value);
     map.kind = "internal";
+    map.code = "E050";
     map.file = source_name(loc);
     map.line = loc ? loc.l : 1;
     map.column = loc ? loc.c : 1;
@@ -1296,6 +1335,124 @@ function __bossCreateRuntime(__initialSources) {
         return text.repeat(count);
       },
     },
+    capitalize: {
+      params: ["text"],
+      required: 1,
+      impl: (text, ctx) => {
+        need_text(text, "text.capitalize", "text", ctx.loc);
+        const chars = Array.from(text);
+        if (chars.length === 0) return "";
+        return chars[0].toUpperCase() + chars.slice(1).join("");
+      },
+    },
+    pad_start: {
+      params: ["text", "width", "fill"],
+      required: 2,
+      impl: (text, width, fill, ctx) => {
+        need_text(text, "text.pad_start", "text", ctx.loc);
+        need_whole(width, "text.pad_start", "width", ctx.loc);
+        if (width < 0 || width > 100000) {
+          fail(
+            "text.pad_start needs a width from 0 to 100000.",
+            "Use a small width, like 8.",
+            ctx.loc,
+            "runtime",
+          );
+        }
+        if (fill === undefined) fill = " ";
+        need_text(fill, "text.pad_start", "fill", ctx.loc);
+        if (fill.length === 0) {
+          fail(
+            "text.pad_start needs a fill that is not empty.",
+            'Use a fill like "0" or " ", or leave it out.',
+            ctx.loc,
+            "runtime",
+          );
+        }
+        return text.padStart(width, fill);
+      },
+    },
+    pad_end: {
+      params: ["text", "width", "fill"],
+      required: 2,
+      impl: (text, width, fill, ctx) => {
+        need_text(text, "text.pad_end", "text", ctx.loc);
+        need_whole(width, "text.pad_end", "width", ctx.loc);
+        if (width < 0 || width > 100000) {
+          fail(
+            "text.pad_end needs a width from 0 to 100000.",
+            "Use a small width, like 8.",
+            ctx.loc,
+            "runtime",
+          );
+        }
+        if (fill === undefined) fill = " ";
+        need_text(fill, "text.pad_end", "fill", ctx.loc);
+        if (fill.length === 0) {
+          fail(
+            "text.pad_end needs a fill that is not empty.",
+            'Use a fill like "0" or " ", or leave it out.',
+            ctx.loc,
+            "runtime",
+          );
+        }
+        return text.padEnd(width, fill);
+      },
+    },
+    lines: {
+      params: ["text"],
+      required: 1,
+      impl: (text, ctx) => {
+        need_text(text, "text.lines", "text", ctx.loc);
+        return text.split(/\r?\n/);
+      },
+    },
+    words: {
+      params: ["text"],
+      required: 1,
+      impl: (text, ctx) => {
+        need_text(text, "text.words", "text", ctx.loc);
+        const clean = text.trim();
+        if (clean.length === 0) return [];
+        return clean.split(/\s+/);
+      },
+    },
+    last_index_of: {
+      params: ["text", "part"],
+      required: 2,
+      impl: (text, part, ctx) => {
+        need_text(text, "text.last_index_of", "text", ctx.loc);
+        need_text(part, "text.last_index_of", "part", ctx.loc);
+        const index = text.lastIndexOf(part);
+        if (index === -1) return -1;
+        return Array.from(text.slice(0, index)).length;
+      },
+    },
+    reverse: {
+      params: ["text"],
+      required: 1,
+      impl: (text, ctx) => {
+        need_text(text, "text.reverse", "text", ctx.loc);
+        return Array.from(text).reverse().join("");
+      },
+    },
+    count: {
+      params: ["text", "part"],
+      required: 2,
+      impl: (text, part, ctx) => {
+        need_text(text, "text.count", "text", ctx.loc);
+        need_text(part, "text.count", "part", ctx.loc);
+        if (part.length === 0) {
+          fail(
+            "text.count needs a part that is not empty.",
+            "Write the text you want to count, like text.count(name, \"a\").",
+            ctx.loc,
+            "runtime",
+          );
+        }
+        return text.split(part).length - 1;
+      },
+    },
   };
 
   // List module -------------------------------------------------------------
@@ -1502,6 +1659,85 @@ function __bossCreateRuntime(__initialSources) {
         return carry;
       },
     },
+    first: {
+      params: ["list"],
+      required: 1,
+      impl: (list, ctx) => {
+        need_list(list, "list.first", "list", ctx.loc);
+        return list.length === 0 ? null : list[0];
+      },
+    },
+    last: {
+      params: ["list"],
+      required: 1,
+      impl: (list, ctx) => {
+        need_list(list, "list.last", "list", ctx.loc);
+        return list.length === 0 ? null : list[list.length - 1];
+      },
+    },
+    sum: {
+      params: ["list"],
+      required: 1,
+      impl: (list, ctx) => {
+        need_list(list, "list.sum", "list", ctx.loc);
+        let total = 0;
+        for (let i = 0; i < list.length; i += 1) {
+          const item = list[i];
+          if (typeof item !== "number" || !Number.isFinite(item)) {
+            fail(
+              `list.sum needs a list of numbers, but item ${i} is ${describe(item)}.`,
+              "Use a list with numbers only, or convert the items with number().",
+              ctx.loc,
+              "type",
+            );
+          }
+          total += item;
+        }
+        return check_finite(total, ctx.loc);
+      },
+    },
+    unique: {
+      params: ["list"],
+      required: 1,
+      impl: (list, ctx) => {
+        need_list(list, "list.unique", "list", ctx.loc);
+        const out = [];
+        for (const item of list) {
+          if (!out.some((seen) => deep_equal(seen, item, new Map()))) out.push(item);
+        }
+        return out;
+      },
+    },
+    clear: {
+      params: ["list"],
+      required: 1,
+      impl: (list, ctx) => {
+        need_list(list, "list.clear", "list", ctx.loc);
+        list.length = 0;
+        return list;
+      },
+    },
+    flatten: {
+      params: ["list"],
+      required: 1,
+      impl: (list, ctx) => {
+        need_list(list, "list.flatten", "list", ctx.loc);
+        const out = [];
+        for (let i = 0; i < list.length; i += 1) {
+          const item = list[i];
+          if (!Array.isArray(item)) {
+            fail(
+              `list.flatten needs each item to be a list, but item ${i} is ${describe(item)}.`,
+              "Use a list of lists, like [[1, 2], [3]].",
+              ctx.loc,
+              "type",
+            );
+          }
+          for (const inner of item) out.push(inner);
+        }
+        return out;
+      },
+    },
   };
 
   // Map module --------------------------------------------------------------
@@ -1590,6 +1826,57 @@ function __bossCreateRuntime(__initialSources) {
         const out = make_map();
         for (const key of Object.keys(first)) out[key] = first[key];
         for (const key of Object.keys(second)) out[key] = second[key];
+        return out;
+      },
+    },
+    copy: {
+      params: ["map"],
+      required: 1,
+      impl: (map, ctx) => {
+        need_map(map, "map.copy", "map", ctx.loc);
+        const out = make_map();
+        for (const key of Object.keys(map)) out[key] = map[key];
+        return out;
+      },
+    },
+    clear: {
+      params: ["map"],
+      required: 1,
+      impl: (map, ctx) => {
+        need_map(map, "map.clear", "map", ctx.loc);
+        if (Object.isFrozen(map)) {
+          fail("This map cannot be changed.", "Make a new map with let instead.", ctx.loc, "runtime");
+        }
+        for (const key of Object.keys(map)) delete map[key];
+        return map;
+      },
+    },
+    from_entries: {
+      params: ["entries"],
+      required: 1,
+      impl: (entries, ctx) => {
+        need_list(entries, "map.from_entries", "entries", ctx.loc);
+        const out = make_map();
+        for (let i = 0; i < entries.length; i += 1) {
+          const entry = entries[i];
+          if (!is_map(entry) || typeof entry.key !== "string") {
+            fail(
+              `map.from_entries needs each item to be a map with a text key, but item ${i} is not one.`,
+              'Use maps like {key: "name", value: "Mina"}, as map.entries returns.',
+              ctx.loc,
+              "type",
+            );
+          }
+          if (Object.prototype.hasOwnProperty.call(out, entry.key)) {
+            fail(
+              `map.from_entries found the key '${entry.key}' two times.`,
+              "Use each key one time in the entries list.",
+              ctx.loc,
+              "runtime",
+            );
+          }
+          out[entry.key] = entry.value === undefined ? null : entry.value;
+        }
         return out;
       },
     },
@@ -1791,6 +2078,304 @@ function __bossCreateRuntime(__initialSources) {
           );
         }
         return date.toISOString();
+      },
+    },
+  };
+
+  // Date module -------------------------------------------------------------
+
+  const DAY_MS = 86400000;
+
+  function date_map(ms) {
+    const d = new Date(ms);
+    const map = make_map();
+    map.year = d.getUTCFullYear();
+    map.month = d.getUTCMonth() + 1;
+    map.day = d.getUTCDate();
+    map.hour = d.getUTCHours();
+    map.minute = d.getUTCMinutes();
+    map.second = d.getUTCSeconds();
+    map.millisecond = d.getUTCMilliseconds();
+    return map;
+  }
+
+  function date_build(year, month, day, hour, minute, second, millisecond, ctx, fnName) {
+    const fields = [
+      ["year", year, 1000, 9999],
+      ["month", month, 1, 12],
+      ["day", day, 1, 31],
+      ["hour", hour, 0, 23],
+      ["minute", minute, 0, 59],
+      ["second", second, 0, 59],
+      ["millisecond", millisecond, 0, 999],
+    ];
+    for (const [name, value, low, high] of fields) {
+      need_whole(value, fnName, name, ctx.loc);
+      if (value < low || value > high) {
+        fail(
+          `${fnName} needs a ${name} from ${low} to ${high}, but it got ${value}.`,
+          `Use a ${name} from ${low} to ${high}.`,
+          ctx.loc,
+          "runtime",
+        );
+      }
+    }
+    const d = new Date(0);
+    d.setUTCFullYear(year, month - 1, day);
+    d.setUTCHours(hour, minute, second, millisecond);
+    if (
+      d.getUTCFullYear() !== year ||
+      d.getUTCMonth() + 1 !== month ||
+      d.getUTCDate() !== day
+    ) {
+      fail(
+        `${fnName} cannot make ${year}-${month}-${day}, because that day is not on the calendar.`,
+        "Check the month and the day. For example, February has 28 or 29 days.",
+        ctx.loc,
+        "runtime",
+      );
+    }
+    return d.getTime();
+  }
+
+  function date_ms(value, fnName, paramName, ctx) {
+    if (
+      !is_map(value) ||
+      typeof value.year !== "number" ||
+      typeof value.month !== "number" ||
+      typeof value.day !== "number"
+    ) {
+      fail(
+        `${fnName} needs a date for '${paramName}', but it got ${describe(value)}.`,
+        "Make a date with date.now(), date.parse(text), or date.make(year, month, day).",
+        ctx.loc,
+        "type",
+      );
+    }
+    return date_build(
+      value.year,
+      value.month,
+      value.day,
+      value.hour === undefined ? 0 : value.hour,
+      value.minute === undefined ? 0 : value.minute,
+      value.second === undefined ? 0 : value.second,
+      value.millisecond === undefined ? 0 : value.millisecond,
+      ctx,
+      fnName,
+    );
+  }
+
+  function date_result(ms, ctx, fnName) {
+    const d = new Date(ms);
+    if (!Number.isFinite(ms) || Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1000 || d.getUTCFullYear() > 9999) {
+      fail(
+        `${fnName} went outside the years 1000 to 9999.`,
+        "Use a smaller change, or a date closer to today.",
+        ctx.loc,
+        "runtime",
+      );
+    }
+    return date_map(ms);
+  }
+
+  const dateDefs = {
+    now: {
+      params: [],
+      required: 0,
+      impl: () => date_map(Date.now()),
+    },
+    make: {
+      params: ["year", "month", "day", "hour", "minute", "second"],
+      required: 3,
+      impl: (year, month, day, hour, minute, second, ctx) => {
+        if (hour === undefined) hour = 0;
+        if (minute === undefined) minute = 0;
+        if (second === undefined) second = 0;
+        return date_map(date_build(year, month, day, hour, minute, second, 0, ctx, "date.make"));
+      },
+    },
+    parse: {
+      params: ["text"],
+      required: 1,
+      impl: (text, ctx) => {
+        need_text(text, "date.parse", "text", ctx.loc);
+        const trimmed = text.trim();
+        const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?Z?$/i.exec(trimmed);
+        if (!match) {
+          fail(
+            `date.parse cannot read '${text}'.`,
+            'Use a date like "2027-01-02" or "2027-01-02 15:30".',
+            ctx.loc,
+            "runtime",
+          );
+        }
+        const ms = match[7] ? Number(match[7].padEnd(3, "0")) : 0;
+        return date_map(
+          date_build(
+            Number(match[1]),
+            Number(match[2]),
+            Number(match[3]),
+            match[4] === undefined ? 0 : Number(match[4]),
+            match[5] === undefined ? 0 : Number(match[5]),
+            match[6] === undefined ? 0 : Number(match[6]),
+            ms,
+            ctx,
+            "date.parse",
+          ),
+        );
+      },
+    },
+    format: {
+      params: ["when", "pattern"],
+      required: 1,
+      impl: (when, pattern, ctx) => {
+        const ms = date_ms(when, "date.format", "when", ctx);
+        if (pattern === undefined) pattern = "YYYY-MM-DD HH:mm:ss";
+        need_text(pattern, "date.format", "pattern", ctx.loc);
+        const d = new Date(ms);
+        const pad2 = (n) => String(n).padStart(2, "0");
+        const pad3 = (n) => String(n).padStart(3, "0");
+        return pattern.replace(/YYYY|YY|MM|DD|HH|mm|ss|SSS/g, (token) => {
+          if (token === "YYYY") return String(d.getUTCFullYear()).padStart(4, "0");
+          if (token === "YY") return pad2(d.getUTCFullYear() % 100);
+          if (token === "MM") return pad2(d.getUTCMonth() + 1);
+          if (token === "DD") return pad2(d.getUTCDate());
+          if (token === "HH") return pad2(d.getUTCHours());
+          if (token === "mm") return pad2(d.getUTCMinutes());
+          if (token === "ss") return pad2(d.getUTCSeconds());
+          return pad3(d.getUTCMilliseconds());
+        });
+      },
+    },
+    add_days: {
+      params: ["when", "days"],
+      required: 2,
+      impl: (when, days, ctx) => {
+        const ms = date_ms(when, "date.add_days", "when", ctx);
+        need_number(days, "date.add_days", "days", ctx.loc);
+        return date_result(ms + days * DAY_MS, ctx, "date.add_days");
+      },
+    },
+    days_between: {
+      params: ["first", "second"],
+      required: 2,
+      impl: (first, second, ctx) => {
+        const a = date_ms(first, "date.days_between", "first", ctx);
+        const b = date_ms(second, "date.days_between", "second", ctx);
+        return Math.trunc((b - a) / DAY_MS);
+      },
+    },
+    compare: {
+      params: ["first", "second"],
+      required: 2,
+      impl: (first, second, ctx) => {
+        const a = date_ms(first, "date.compare", "first", ctx);
+        const b = date_ms(second, "date.compare", "second", ctx);
+        return a < b ? -1 : a > b ? 1 : 0;
+      },
+    },
+  };
+
+  // Regex module ------------------------------------------------------------
+
+  function regex_flags(flags, ctx, fnName, wantGlobal) {
+    if (flags === undefined) flags = "";
+    need_text(flags, fnName, "flags", ctx.loc);
+    if (!/^[imsuy]*$/.test(flags) || new Set(flags).size !== flags.length) {
+      fail(
+        `${fnName} does not know the flags '${flags}'.`,
+        'Use flags like "i" for any case, "m" for line mode, or leave flags out.',
+        ctx.loc,
+        "runtime",
+      );
+    }
+    if (wantGlobal) {
+      if (!flags.includes("g")) flags += "g";
+    } else {
+      flags = flags.replace(/g/g, "");
+    }
+    return flags;
+  }
+
+  function regex_make(pattern, flags, ctx, fnName) {
+    need_text(pattern, fnName, "pattern", ctx.loc);
+    try {
+      return new RegExp(pattern, flags);
+    } catch (_err) {
+      fail(
+        `${fnName} cannot use the pattern '${pattern}'.`,
+        "Check the pattern. Use regex.escape(text) to put normal text in a pattern.",
+        ctx.loc,
+        "runtime",
+      );
+    }
+  }
+
+  const regexDefs = {
+    test: {
+      params: ["text", "pattern", "flags"],
+      required: 2,
+      impl: (text, pattern, flags, ctx) => {
+        need_text(text, "regex.test", "text", ctx.loc);
+        const re = regex_make(pattern, regex_flags(flags, ctx, "regex.test", false), ctx, "regex.test");
+        return re.test(text);
+      },
+    },
+    find: {
+      params: ["text", "pattern", "flags"],
+      required: 2,
+      impl: (text, pattern, flags, ctx) => {
+        need_text(text, "regex.find", "text", ctx.loc);
+        const re = regex_make(pattern, regex_flags(flags, ctx, "regex.find", false), ctx, "regex.find");
+        const match = re.exec(text);
+        return match ? match[0] : null;
+      },
+    },
+    find_all: {
+      params: ["text", "pattern", "flags"],
+      required: 2,
+      impl: (text, pattern, flags, ctx) => {
+        need_text(text, "regex.find_all", "text", ctx.loc);
+        const re = regex_make(pattern, regex_flags(flags, ctx, "regex.find_all", true), ctx, "regex.find_all");
+        return Array.from(text.matchAll(re), (match) => match[0]);
+      },
+    },
+    groups: {
+      params: ["text", "pattern", "flags"],
+      required: 2,
+      impl: (text, pattern, flags, ctx) => {
+        need_text(text, "regex.groups", "text", ctx.loc);
+        const re = regex_make(pattern, regex_flags(flags, ctx, "regex.groups", false), ctx, "regex.groups");
+        const match = re.exec(text);
+        if (!match) return null;
+        return match.slice(1).map((value) => (value === undefined ? null : value));
+      },
+    },
+    replace: {
+      params: ["text", "pattern", "replacement", "flags"],
+      required: 3,
+      impl: (text, pattern, replacement, flags, ctx) => {
+        need_text(text, "regex.replace", "text", ctx.loc);
+        need_text(replacement, "regex.replace", "replacement", ctx.loc);
+        const re = regex_make(pattern, regex_flags(flags, ctx, "regex.replace", true), ctx, "regex.replace");
+        return text.replace(re, replacement);
+      },
+    },
+    split: {
+      params: ["text", "pattern", "flags"],
+      required: 2,
+      impl: (text, pattern, flags, ctx) => {
+        need_text(text, "regex.split", "text", ctx.loc);
+        const re = regex_make(pattern, regex_flags(flags, ctx, "regex.split", false), ctx, "regex.split");
+        return text.split(re);
+      },
+    },
+    escape: {
+      params: ["text"],
+      required: 1,
+      impl: (text, ctx) => {
+        need_text(text, "regex.escape", "text", ctx.loc);
+        return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       },
     },
   };
@@ -2889,6 +3474,8 @@ function __bossCreateRuntime(__initialSources) {
   const errorFn = fn("error", ["message"], 1, error_impl);
   const typeNameFn = fn("type_name", ["value"], 1, (value) => describe(value));
   const isNullFn = fn("is_null", ["value"], 1, (value) => value === null);
+  const checkFn = fn("check", ["condition", "message"], 1, check_impl);
+  const checkEqualFn = fn("check_equal", ["actual", "expected", "message"], 2, check_equal_impl);
 
   const env = make_map();
   env.is_browser = is_browser();
@@ -2903,6 +3490,8 @@ function __bossCreateRuntime(__initialSources) {
     error: errorFn,
     type_name: typeNameFn,
     is_null: isNullFn,
+    check: checkFn,
+    check_equal: checkEqualFn,
     env,
   };
 
@@ -2913,6 +3502,8 @@ function __bossCreateRuntime(__initialSources) {
     math: make_module("math", mathDefs, { pi: Math.PI }),
     random: make_module("random", randomDefs),
     time: make_module("time", timeDefs),
+    date: make_module("date", dateDefs),
+    regex: make_module("regex", regexDefs),
     json: make_module("json", jsonDefs),
     page: make_module("page", pageDefs),
     game: make_module("game", gameDefs),
