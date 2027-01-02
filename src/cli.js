@@ -1,22 +1,51 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BossError } from "./errors.js";
+import crypto from "node:crypto";
+import {
+  BossError,
+  formatBossError,
+  ERROR_CODES,
+  ERROR_CODE_LIST,
+  errorCodeInfo,
+} from "./errors.js";
 import { read } from "./reader.js";
 import { Parser } from "./parser.js";
 import { checkProgram } from "./checker.js";
 import { compileFile, compileReplCell, runtimeFile } from "./compiler.js";
-import { STDLIB_MODULE_NAMES } from "./stdlib.js";
+import {
+  STDLIB_MODULES,
+  STDLIB_CONSTANTS,
+  GLOBAL_FUNCTIONS,
+  STDLIB_MODULE_NAMES,
+} from "./stdlib.js";
+import { formatSource } from "./format.js";
+import { lintSource } from "./lint.js";
+import { fixSource } from "./fixes.js";
+import { minifyCode } from "./minify.js";
+import { docMarkdown, collectTools } from "./docgen.js";
+import { TEMPLATES, projectFiles } from "./scaffold.js";
 
 const VERSION = "1.0.0";
+const CACHE_VERSION = "boss-test-cache-1";
 
 function helpText() {
   return `Boss ${VERSION}
 
 Usage:
   boss run file.boss                 Run a Boss program on Node.js.
+  boss check file.boss               Check syntax and types only.
   boss build file.boss               Write a JavaScript file next to the source.
   boss build file.boss --html        Write a ready HTML page.
+  boss build file.boss --min         Write a smaller file with .min.js.
   boss build file.boss --out path    Write to a chosen path.
+  boss test file.boss                Run the test blocks in a file.
+  boss fmt file.boss                 Format a file. Add --check to test only.
+  boss lint file.boss                Show helpful warnings.
+  boss fix file.boss                 Fix small safe mistakes.
+  boss explain CODE                  Explain an error code. Try boss explain E010.
+  boss doc [file.boss]               Make a Markdown reference. Use --out path.
+  boss new name                      Make a new project. Use --template cli|web|game.
+  boss list-modules                  List the built-in modules. Use --json for JSON.
   boss repl                          Open the live prompt.
   boss tools file.boss               Print the tool list as JSON.
   boss call file.boss name json      Call one tool and print JSON.
@@ -26,12 +55,13 @@ Usage:
 Give example commands:
   boss run examples/hello.boss
   boss build examples/todo.boss --html
+  boss test my_tests.boss
   boss run examples/agent.boss
 `;
 }
 
 function cliError(message, hint) {
-  const text = `Boss error in command line at line 1, column 1\n${message}\nWhat to do: ${hint}`;
+  const text = `Boss error E070 in command line at line 1, column 1\n${message}\nWhat to do: ${hint}`;
   console.error(text);
   return 2;
 }
@@ -84,6 +114,20 @@ ${safeCode}
 `;
 }
 
+function readBossSource(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch (_err) {
+    throw new BossError(
+      `I cannot read the file '${file}'.`,
+      "Check that the file exists and the path is correct.",
+      { file, line: 1, column: 1 },
+      null,
+      "E060",
+    );
+  }
+}
+
 async function runFile(file) {
   let mod = null;
   try {
@@ -108,10 +152,12 @@ async function runFile(file) {
 function parseBuildArgs(args) {
   let file = null;
   let html = false;
+  let min = false;
   let out = null;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === "--html") html = true;
+    else if (arg === "--min") min = true;
     else if (arg === "--out" || arg === "-o") {
       if (i + 1 >= args.length) return { error: "Use --out with a path." };
       out = args[i + 1];
@@ -125,15 +171,15 @@ function parseBuildArgs(args) {
     }
   }
   if (file === null) return { error: "boss build needs a .boss file." };
-  return { file, html, out };
+  return { file, html, out, min };
 }
 
 async function buildFile(args) {
   const parsed = parseBuildArgs(args);
   if (parsed.error) {
-    return cliError(parsed.error, "Use boss build file.boss [--html] [--out path].");
+    return cliError(parsed.error, "Use boss build file.boss [--html] [--min] [--out path].");
   }
-  const { file, html, out } = parsed;
+  const { file, html, out, min } = parsed;
   let compiled;
   try {
     compiled = compileFile(file, { mode: "build" });
@@ -143,13 +189,321 @@ async function buildFile(args) {
   }
   const ext = path.extname(file);
   const base = ext ? file.slice(0, -ext.length) : file;
-  const outPath = out || `${base}${html ? ".html" : ".js"}`;
+  const suffix = min ? ".min" : "";
+  const outPath = out || `${base}${suffix}${html ? ".html" : ".js"}`;
   const absoluteOut = path.resolve(outPath);
   const title = path.basename(base);
-  const content = html ? htmlPage(compiled.code, title) : compiled.code;
+  let content = html ? htmlPage(compiled.code, title) : compiled.code;
+  if (min) content = minifyCode(content);
   fs.mkdirSync(path.dirname(absoluteOut), { recursive: true });
   fs.writeFileSync(absoluteOut, content, "utf8");
   console.log(`Wrote ${outPath}`);
+  return 0;
+}
+
+async function checkFiles(args) {
+  if (args.length === 0) {
+    return cliError("boss check needs a .boss file.", "Write boss check file.boss.");
+  }
+  let status = 0;
+  for (const arg of args) {
+    if (arg.startsWith("--")) {
+      return cliError(`I do not know the option '${arg}'.`, "Write boss check file.boss.");
+    }
+    try {
+      compileFile(arg, { mode: "run" });
+      console.log(`${arg} is OK.`);
+    } catch (err) {
+      console.error(errorText(err));
+      status = 1;
+    }
+  }
+  return status;
+}
+
+function parseFilesAndFlags(args, allowedFlags) {
+  const files = [];
+  const flags = new Set();
+  for (const arg of args) {
+    if (arg.startsWith("--")) {
+      if (!allowedFlags.includes(arg)) return { error: `I do not know the option '${arg}'.` };
+      flags.add(arg);
+    } else {
+      files.push(arg);
+    }
+  }
+  return { files, flags };
+}
+
+function formatCommand(args) {
+  const parsed = parseFilesAndFlags(args, ["--check"]);
+  if (parsed.error) {
+    return cliError(parsed.error, "Write boss fmt file.boss, or boss fmt file.boss --check.");
+  }
+  if (parsed.files.length === 0) {
+    return cliError("boss fmt needs a .boss file.", "Write boss fmt file.boss.");
+  }
+  const checkOnly = parsed.flags.has("--check");
+  let status = 0;
+  for (const file of parsed.files) {
+    try {
+      const source = readBossSource(file);
+      const formatted = formatSource(source, file);
+      if (checkOnly) {
+        if (formatted === source) {
+          console.log(`${file} is formatted.`);
+        } else {
+          console.log(`${file} needs formatting. Run boss fmt ${file}.`);
+          status = 1;
+        }
+      } else if (formatted === source) {
+        console.log(`${file} is already formatted.`);
+      } else {
+        fs.writeFileSync(file, formatted, "utf8");
+        console.log(`Formatted ${file}.`);
+      }
+    } catch (err) {
+      console.error(errorText(err));
+      status = 1;
+    }
+  }
+  return status;
+}
+
+function lintCommand(args) {
+  if (args.length === 0) {
+    return cliError("boss lint needs a .boss file.", "Write boss lint file.boss.");
+  }
+  let status = 0;
+  for (const arg of args) {
+    if (arg.startsWith("--")) {
+      return cliError(`I do not know the option '${arg}'.`, "Write boss lint file.boss.");
+    }
+    try {
+      const source = readBossSource(arg);
+      const warnings = lintSource(source, arg);
+      if (warnings.length === 0) {
+        console.log(`${arg}: no warnings.`);
+      } else {
+        console.log(`Lint warnings in ${arg}:`);
+        for (const warning of warnings) {
+          console.log(
+            `  ${arg}:${warning.line}:${warning.column}: ${warning.code} ${warning.message}`,
+          );
+        }
+      }
+    } catch (err) {
+      console.error(errorText(err));
+      status = 1;
+    }
+  }
+  return status;
+}
+
+function fixCommand(args) {
+  if (args.length === 0) {
+    return cliError("boss fix needs a .boss file.", "Write boss fix file.boss.");
+  }
+  let status = 0;
+  for (const arg of args) {
+    if (arg.startsWith("--")) {
+      return cliError(`I do not know the option '${arg}'.`, "Write boss fix file.boss.");
+    }
+    try {
+      const source = readBossSource(arg);
+      const result = fixSource(source);
+      if (result.changes.length === 0) {
+        console.log(`${arg} has nothing to fix.`);
+      } else {
+        fs.writeFileSync(arg, result.text, "utf8");
+        const word = result.changes.length === 1 ? "change" : "changes";
+        console.log(`Fixed ${arg} (${result.changes.length} ${word}):`);
+        for (const change of result.changes) {
+          console.log(`  line ${change.line}: ${change.text}`);
+        }
+      }
+    } catch (err) {
+      console.error(errorText(err));
+      status = 1;
+    }
+  }
+  return status;
+}
+
+function explainCommand(args) {
+  if (args.length > 1) {
+    return cliError("boss explain takes one error code.", "Write boss explain E010.");
+  }
+  if (args.length === 0) {
+    console.log("Boss error codes:");
+    for (const code of ERROR_CODE_LIST) {
+      console.log(`  ${code}  ${ERROR_CODES[code].title}`);
+    }
+    console.log("Run boss explain CODE to learn more about one code.");
+    return 0;
+  }
+  const info = errorCodeInfo(args[0]);
+  if (!info) {
+    return cliError(
+      `Boss does not know the error code '${args[0]}'.`,
+      "Run boss explain to see all error codes.",
+    );
+  }
+  console.log(`${args[0].toUpperCase()}: ${info.title}`);
+  console.log("");
+  console.log(info.text);
+  console.log("");
+  console.log("Common causes:");
+  for (const cause of info.causes) console.log(`- ${cause}`);
+  console.log("");
+  console.log(`What to do: ${info.fix}`);
+  return 0;
+}
+
+function signatureText(name, info) {
+  const parts = info.params.map((param, index) => {
+    const type = info.types[index] || "any";
+    const optional = index >= info.required ? "?" : "";
+    return `${param}${optional}: ${type}`;
+  });
+  return `${name}(${parts.join(", ")})`;
+}
+
+function listModulesCommand(args) {
+  for (const arg of args) {
+    if (arg !== "--json") {
+      return cliError(
+        arg.startsWith("--") ? `I do not know the option '${arg}'.` : "boss list-modules takes no names.",
+        "Write boss list-modules, or boss list-modules --json.",
+      );
+    }
+  }
+  if (args.includes("--json")) {
+    const modules = Object.entries(STDLIB_MODULES).map(([name, functions]) => ({
+      name,
+      functions: Object.entries(functions).map(([fnName, info]) => ({
+        name: fnName,
+        params: info.params,
+        required: info.required,
+        types: info.types,
+        returns: info.returns,
+      })),
+      constants: STDLIB_CONSTANTS[name] || {},
+    }));
+    const globals = Object.entries(GLOBAL_FUNCTIONS).map(([name, info]) => ({
+      name,
+      params: info.params,
+      required: info.required,
+      returns: info.returns,
+    }));
+    console.log(JSON.stringify({ modules, globals }, null, 2));
+    return 0;
+  }
+  const names = Object.keys(STDLIB_MODULES);
+  console.log(`Boss modules (${names.length}):`);
+  for (const name of names) {
+    console.log(name);
+    for (const [fnName, info] of Object.entries(STDLIB_MODULES[name])) {
+      console.log(`  ${signatureText(`${name}.${fnName}`, info)} -> ${info.returns}`);
+    }
+    for (const [constName, type] of Object.entries(STDLIB_CONSTANTS[name] || {})) {
+      console.log(`  ${name}.${constName}: ${type}`);
+    }
+  }
+  console.log("");
+  console.log("Global functions:");
+  for (const [name, info] of Object.entries(GLOBAL_FUNCTIONS)) {
+    console.log(`  ${signatureText(name, info)} -> ${info.returns}`);
+  }
+  return 0;
+}
+
+async function docCommand(args) {
+  let out = null;
+  const files = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--out" || arg === "-o") {
+      if (i + 1 >= args.length) {
+        return cliError("Use --out with a path.", "Write boss doc file.boss --out docs/reference.md.");
+      }
+      out = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith("--")) {
+      return cliError(`I do not know the option '${arg}'.`, "Write boss doc [file.boss] [--out path].");
+    } else {
+      files.push(arg);
+    }
+  }
+  const toolGroups = [];
+  try {
+    for (const file of files) {
+      toolGroups.push({ file, tools: collectTools(file) });
+    }
+  } catch (err) {
+    console.error(errorText(err));
+    return 1;
+  }
+  const markdown = docMarkdown({ toolGroups });
+  if (out) {
+    const absoluteOut = path.resolve(out);
+    fs.mkdirSync(path.dirname(absoluteOut), { recursive: true });
+    fs.writeFileSync(absoluteOut, markdown, "utf8");
+    console.log(`Wrote ${out}`);
+  } else {
+    process.stdout.write(markdown);
+  }
+  return 0;
+}
+
+function newCommand(args) {
+  let name = null;
+  let template = "cli";
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--template" || arg === "-t") {
+      if (i + 1 >= args.length) {
+        return cliError("Use --template with cli, web, or game.", "Write boss new myapp --template web.");
+      }
+      template = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith("--")) {
+      return cliError(`I do not know the option '${arg}'.`, "Write boss new name --template cli|web|game.");
+    } else if (name === null) {
+      name = arg;
+    } else {
+      return cliError("boss new takes one folder name.", "Write boss new myapp.");
+    }
+  }
+  if (name === null) {
+    return cliError("boss new needs a folder name.", "Write boss new myapp, or boss new myapp --template web.");
+  }
+  if (!TEMPLATES.includes(template)) {
+    return cliError(
+      `I do not know the template '${template}'.`,
+      "Use cli, web, or game.",
+    );
+  }
+  const target = path.resolve(process.cwd(), name);
+  if (fs.existsSync(target)) {
+    return cliError(
+      `'${name}' already exists.`,
+      "Choose a new name, or remove the old folder first.",
+    );
+  }
+  const files = projectFiles(template);
+  fs.mkdirSync(target, { recursive: true });
+  for (const [fileName, content] of Object.entries(files)) {
+    if (fileName === "mode") continue;
+    fs.writeFileSync(path.join(target, fileName), content, "utf8");
+  }
+  const rel = path.join(name, "main.boss").split(path.sep).join("/");
+  console.log(`Made ${rel}`);
+  if (files.mode === "page" || files.mode === "game") {
+    console.log(`Next: boss build ${name}/main.boss --html`);
+  } else {
+    console.log(`Next: boss run ${name}/main.boss`);
+  }
   return 0;
 }
 
@@ -158,9 +512,12 @@ function completeSource(source) {
   let depth = 0;
   let brackets = 0;
   let prev = null;
-  for (const tok of tokens) {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
     if (tok.kind === "EOF" || tok.kind === "NEWLINE") continue;
-    if (tok.kind === "FUNCTION") {
+    if (tok.kind === "IDENT" && tok.value === "test" && tokens[i + 1] && tokens[i + 1].kind === "STRING") {
+      depth += 1;
+    } else if (tok.kind === "FUNCTION") {
       const isType =
         prev &&
         (prev.kind === "COLON" ||
@@ -245,6 +602,16 @@ async function runRepl() {
           new BossError(
             "The live prompt does not support tools.",
             "Put the tool in a .boss file and use boss tools or boss call.",
+            { file: "live", line: stmt.loc.line, column: stmt.loc.column },
+            source,
+          ),
+        );
+        return;
+      } else if (stmt.type === "TestStmt") {
+        writeError(
+          new BossError(
+            "The live prompt does not run test blocks.",
+            "Put the test in a .boss file and run boss test file.boss.",
             { file: "live", line: stmt.loc.line, column: stmt.loc.column },
             source,
           ),
@@ -336,7 +703,7 @@ async function runRepl() {
   }
   if (buffer.trim().length > 0) {
     console.log("");
-    console.log("Boss error in live at line 1, column 1");
+    console.log("Boss error E011 in live at line 1, column 1");
     console.log("The input ended before the block or brackets were closed.");
     console.log("What to do: Add end or the closing bracket before you quit.");
   }
@@ -359,6 +726,7 @@ async function withoutOutput(fn) {
 function errorForJson(err) {
   if (err && err.isBossError) {
     return {
+      code: err.code || "E050",
       message: err.message,
       hint: err.hint,
       line: err.loc ? err.loc.l : null,
@@ -368,6 +736,7 @@ function errorForJson(err) {
   }
   if (err && typeof err.format === "function") {
     return {
+      code: err.code || "E010",
       message: err.message,
       hint: err.hint,
       file: err.file,
@@ -377,6 +746,7 @@ function errorForJson(err) {
     };
   }
   return {
+    code: "E050",
     message: err && err.message ? err.message : String(err),
     hint: "Check the program and try again.",
   };
@@ -424,6 +794,7 @@ async function callCommand(args) {
         {
           ok: false,
           error: {
+            code: "E040",
             message: "The tool input is not valid JSON.",
             hint: 'Send JSON like {"a": 2, "b": 3}. Use double quotes for keys and text.',
           },
@@ -458,6 +829,124 @@ async function callCommand(args) {
   }
 }
 
+function testCacheHash(compiled) {
+  const hash = crypto.createHash("sha256");
+  hash.update(`${CACHE_VERSION}\n${VERSION}\n`);
+  hash.update(runtimeFile());
+  for (const module of compiled.modules) {
+    hash.update(`\n---${module.name}---\n`);
+    hash.update(module.source);
+  }
+  return hash.digest("hex");
+}
+
+async function testCommand(args) {
+  let noCache = false;
+  const files = [];
+  for (const arg of args) {
+    if (arg === "--no-cache") noCache = true;
+    else if (arg.startsWith("--")) {
+      return cliError(`I do not know the option '${arg}'.`, "Write boss test file.boss.");
+    } else files.push(arg);
+  }
+  if (files.length === 0) {
+    return cliError("boss test needs a .boss file.", "Write boss test file.boss.");
+  }
+  let status = 0;
+  for (const file of files) {
+    let compiled;
+    try {
+      compiled = compileFile(file, { mode: "test" });
+    } catch (err) {
+      console.error(errorText(err));
+      status = 1;
+      continue;
+    }
+    if (compiled.tests.length === 0) {
+      console.error(
+        formatBossError(
+          file,
+          1,
+          1,
+          "No test blocks were found in this file.",
+          'Add a test block, like test "name" and close it with end.',
+          null,
+          "E080",
+        ),
+      );
+      status = 1;
+      continue;
+    }
+    const hash = testCacheHash(compiled);
+    const cacheDir = path.join(process.cwd(), ".boss-cache", "tests");
+    const cacheFile = path.join(cacheDir, `${hash}.json`);
+    if (!noCache && fs.existsSync(cacheFile)) {
+      try {
+        const saved = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+        if (saved && saved.hash === hash && saved.failed === 0) {
+          console.log(`SKIP ${file} (unchanged since last pass)`);
+          continue;
+        }
+      } catch (_err) {
+        // A broken cache file is ignored.
+      }
+    }
+    let mod;
+    try {
+      mod = await importBundle(compiled.code);
+    } catch (err) {
+      console.error(errorText(err));
+      status = 1;
+      continue;
+    }
+    console.log(`Boss test ${file}`);
+    let passed = 0;
+    let failed = 0;
+    for (let i = 0; i < compiled.tests.length; i += 1) {
+      const test = compiled.tests[i];
+      try {
+        await withoutOutput(async () => {
+          await mod.bossRunTest(i);
+        });
+        passed += 1;
+        console.log(`PASS ${test.name}`);
+      } catch (err) {
+        failed += 1;
+        console.log(`FAIL ${test.name}`);
+        console.log(errorText(err));
+      }
+    }
+    const word = compiled.tests.length === 1 ? "test" : "tests";
+    console.log(`${compiled.tests.length} ${word}: ${passed} passed, ${failed} failed`);
+    if (failed > 0) {
+      status = 1;
+    } else if (!noCache) {
+      try {
+        fs.mkdirSync(cacheDir, { recursive: true });
+        fs.writeFileSync(
+          cacheFile,
+          JSON.stringify(
+            {
+              file,
+              hash,
+              passed,
+              failed,
+              tests: compiled.tests.map((item) => item.name),
+              time: new Date().toISOString(),
+            },
+            null,
+            2,
+          ),
+          "utf8",
+        );
+      } catch (_err) {
+        // A cache that cannot be written does not stop the tests.
+      }
+    }
+  }
+  return status;
+}
+
 export async function main(argv) {
   if (argv.length === 0 || argv[0] === "help" || argv[0] === "--help" || argv[0] === "-h") {
     process.stdout.write(helpText());
@@ -476,8 +965,35 @@ export async function main(argv) {
     }
     return await runFile(rest[0]);
   }
+  if (command === "check") {
+    return await checkFiles(rest);
+  }
   if (command === "build") {
     return await buildFile(rest);
+  }
+  if (command === "test") {
+    return await testCommand(rest);
+  }
+  if (command === "fmt") {
+    return formatCommand(rest);
+  }
+  if (command === "lint") {
+    return lintCommand(rest);
+  }
+  if (command === "fix") {
+    return fixCommand(rest);
+  }
+  if (command === "explain") {
+    return explainCommand(rest);
+  }
+  if (command === "doc") {
+    return await docCommand(rest);
+  }
+  if (command === "new") {
+    return newCommand(rest);
+  }
+  if (command === "list-modules") {
+    return listModulesCommand(rest);
   }
   if (command === "repl") {
     if (rest.length > 0) {
@@ -496,7 +1012,7 @@ export async function main(argv) {
   }
   return cliError(
     `I do not know the command '${command}'.`,
-    "Use boss run, boss build, boss repl, boss tools, or boss call. Run boss help for examples.",
+    "Use boss run, boss build, boss test, boss repl, boss tools, or boss call. Run boss help for examples.",
   );
 }
 

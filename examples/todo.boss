@@ -40,9 +40,9 @@ function draw()
     page.set_text(removeButton, "Remove")
     page.set_style(removeButton, "margin-left", "10px")
     page.on_click(removeButton, function(event)
-      list.remove_at(todos, removeAt)
-      draw()
-    end)
+        list.remove_at(todos, removeAt)
+        draw()
+      end)
     page.append(row, removeButton)
     page.append(listBox, row)
     index = index + 1
@@ -60,8 +60,8 @@ function add_item()
 end
 
 page.on_submit(form, function(event)
-  add_item()
-end)
+    add_item()
+  end)
 
 page.set_title("Boss to-do list")
 draw()

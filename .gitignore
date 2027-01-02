@@ -1,4 +1,5 @@
 node_modules/
+.boss-cache/
 examples/*.js
 examples/*.html
 *.log

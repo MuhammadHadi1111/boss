@@ -56,9 +56,9 @@ let messages = [
 ]
 let clicks = 0
 page.on_click(button, function(event)
-  clicks = clicks + 1
-  page.set_text(paragraph, messages[clicks % len(messages)])
-end)
+    clicks = clicks + 1
+    page.set_text(paragraph, messages[clicks % len(messages)])
+  end)
 
 page.append(body, main)
 
