@@ -41,7 +41,7 @@ test("help, version and command-line errors behave well", () => {
   for (const [args, pattern] of cases) {
     const result = runBoss(args);
     assert.equal(result.status, 2, `for ${args.join(" ")}`);
-    assert.match(result.stderr, /^Boss error in command line at line 1, column 1/);
+    assert.match(result.stderr, /^Boss error E070 in command line at line 1, column 1/);
     assert.match(result.stderr, pattern);
     assert.match(result.stderr, /What to do: /);
     assert.equal(result.stdout, "");
@@ -216,7 +216,7 @@ test("boss repl continues after errors and rolls back a failed cell", () => {
   assert.match(result.stdout, /An if condition must be true or false, but this value is number\./);
   assert.match(result.stdout, /boss> 2\n/);
   assert.match(result.stdout, /boss> 1\n/);
-  assert.match(result.stdout, /Boss error in live at line 1, column 1/);
+  assert.match(result.stdout, /Boss error E\d{3} in live at line 1, column 1/);
   assert.equal(result.stderr, "");
 });
 

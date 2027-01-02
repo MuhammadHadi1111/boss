@@ -93,10 +93,10 @@ export function runSource(source, options = {}) {
 
 export function expectBossError(assert, result, patterns) {
   assert.equal(result.status, 1, `expected exit 1, got ${result.status}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
-  assert.match(result.stderr, /^Boss error in /);
+  assert.match(result.stderr, /^Boss error E\d{3} in /);
   assert.match(result.stderr, /What to do: /);
   assert.equal(
-    (result.stderr.match(/Boss error in /g) || []).length,
+    (result.stderr.match(/Boss error E\d{3} in /g) || []).length,
     1,
     `expected exactly one error\n${result.stderr}`,
   );
