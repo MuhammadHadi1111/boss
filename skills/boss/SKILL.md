@@ -73,7 +73,11 @@ Rules:
 - Types: `number`, `text`, `boolean`, `list`, `map`, `function`, `nothing`, `any`.
 - `null` means no value.
 - Every error starts with `Boss error E0xx in file at line L, column C` and ends with a `What to do:` line.
-- Error codes: E010 syntax, E011 missing end, E020 name, E030 type, E040 call, E050 runtime, E060 file or module, E070 command line, E080 test. Run `boss explain CODE`.
+- Error codes: E010 syntax, E011 missing end, E020 name, E030 type, E040 call, E050 runtime, E060 file or module, E070 command line, E080 test, E090 C compiler problem, E200 feature not supported in a native build, E201 browser or web module in a native build, E202 function value in a native build. Run `boss explain CODE`.
+
+## Native builds
+
+`boss build file.boss --native` (or `-n`) makes a real standalone program with gcc, cc, or clang. `boss run file.boss --native` builds and runs it. The output needs no Node.js. Native builds support one file or `.boss` imports from the same folder, `let`/`const`, functions with returns and type hints, `if`/`else`, `while`, `for`, `break`/`continue`, lists, maps, text with `{}`, `try`/`catch`/`throw`, `print`, `input`, `len`, `number`, `error`, `type_name`, `is_null`, `env`, the modules `text`, `list`, `map`, `math`, `random`, `time`, `date`, `regex`, `json`, and `files`, named top-level functions passed to `list.map`/`list.filter`/`list.reduce`, and `tool` blocks (ignored when the program runs; use `boss tools` and `boss call` on the JavaScript path). Native builds do not support `page`, `game`, `web`, anonymous functions, closures, functions inside blocks, or function values. Those stop with E200, E201, or E202 and a `What to do:` line that says to use plain `boss run`. `boss test` stays on the JavaScript path. Use the JavaScript build for pages, games, and the browser playground. `boss list-modules` shows `native build: yes/no` for each module.
 
 ## Commands
 
@@ -83,6 +87,8 @@ boss check file.boss               # check syntax and types only
 boss build file.boss               # write file.js
 boss build file.boss --html        # write a ready HTML page
 boss build file.boss --min         # write a smaller file.min.js
+boss build file.boss --native      # write a native binary with gcc; -n is short
+boss run file.boss --native        # build and run a native program; -n is short
 boss build file.boss --out path    # write to a chosen path
 boss test file.boss                # run test blocks, with a cache in .boss-cache/
 boss test file.boss --no-cache     # run all tests and skip the cache

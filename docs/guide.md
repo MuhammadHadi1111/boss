@@ -1,6 +1,6 @@
 # The Boss guide
 
-Boss is a small language for people who are new to code. You write files that end in `.boss`. You close a block with `end`. You do not write semicolons. Boss turns your program into JavaScript.
+Boss is a small language for people who are new to code. You write files that end in `.boss`. You close a block with `end`. You do not write semicolons. Boss turns your program into JavaScript, or into a native program with a C compiler.
 
 Read the lessons in order. Each lesson has one short program. Save each program in a file with the name shown, then run it with the command shown.
 
@@ -567,6 +567,48 @@ Open the playground at https://muhammadhadi1111.github.io/boss/. Pick an example
 The guide you are reading is on the website too: https://muhammadhadi1111.github.io/boss/guide.html
 
 For AI agents, read `skills/boss/SKILL.md` or `AGENTS.md` in the project. They list the files, syntax, commands, the full standard library, how to run tests, and how to call tools with `boss tools` and `boss call`.
+
+## Lesson 16: Native programs
+
+A native build makes a real program file for your computer. It runs fast and needs no Node.js after the build.
+
+Save this program as `native_demo.boss`:
+
+```boss
+function double(n: number) returns number
+  return n * 2
+end
+
+for n in 1 to 3
+  print(double(n))
+end
+```
+
+Build and run it as a native program:
+
+```bash
+boss build native_demo.boss --native
+./native_demo
+boss run native_demo.boss --native
+```
+
+Output:
+
+```text
+2
+4
+6
+```
+
+`boss build native_demo.boss --native` writes a file called `native_demo` with no extension. Add `--out path` to choose the path. `-n` is a short form for `--native`. `boss run native_demo.boss --native` builds the program in a temp folder and runs it right away.
+
+Native builds need a C compiler: `gcc`, or `cc` or `clang` when `gcc` is missing. Boss writes C files in a temp folder, calls the compiler, and deletes the temp files. Nothing extra stays in your folder.
+
+These work in a native build: `let`, `const`, functions with returns and type hints, `if`/`else`, `while`, `for`, `break`, `continue`, lists, maps, text with `{}`, `try`/`catch`/`throw`, `print`, `input`, `len`, `number`, `error`, `type_name`, `is_null`, `env`, `.boss` imports from the same folder, and the `text`, `list`, `map`, `math`, `random`, `time`, `date`, `regex`, `json`, and `files` modules. A `tool` block is allowed but ignored when the native program runs. Use `boss tools` and `boss call` to call tools.
+
+These stay on the JavaScript path: `page`, `game`, and `web`, and also anonymous functions (`function() ... end`) and closures. For a page or a game, use `boss build file.boss --html` or the playground. For a program with those parts, use plain `boss run file.boss`. If a native build finds something it cannot make, it stops with `Boss error E200`, `E201`, or `E202`, shows the line, and tells you in `What to do:` to use plain `boss run`. It does not write a broken file.
+
+Run `boss list-modules` to see `native build: yes` or `native build: no` for each module. [docs/benchmarks.md](benchmarks.md) compares native programs with the JavaScript build.
 
 ## What to learn next
 

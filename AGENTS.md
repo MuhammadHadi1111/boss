@@ -25,6 +25,8 @@ boss check file.boss               # syntax and types only
 boss build file.boss               # write file.js
 boss build file.boss --html        # write file.html
 boss build file.boss --min         # write smaller file.min.js
+boss build file.boss --native      # write a native binary with gcc; -n is short
+boss run file.boss --native        # build and run a native program; -n is short
 boss build file.boss --out path    # choose output path
 boss test file.boss                # run test blocks; cache in .boss-cache/
 boss fmt file.boss                 # format; --check to only check
@@ -39,7 +41,11 @@ boss tools file.boss
 boss call file.boss name '{"a": 2}'
 ```
 
-Error codes: E010 syntax, E011 missing end, E020 name, E030 type, E040 call, E050 runtime, E060 file or module, E070 command line, E080 test.
+Error codes: E010 syntax, E011 missing end, E020 name, E030 type, E040 call, E050 runtime, E060 file or module, E070 command line, E080 test, E090 C compiler problem, E200 feature not supported in a native build, E201 browser or web module in a native build, E202 function value in a native build.
+
+## Native builds
+
+`boss build file.boss --native` (or `-n`) makes a standalone binary with gcc, cc, or clang. `boss run file.boss --native` builds and runs it. Native builds support one file or `.boss` imports from the same folder, `let`/`const`, functions with returns and type hints, `if`/`else`, `while`, `for`, `break`/`continue`, lists, maps, text with `{}`, `try`/`catch`/`throw`, `print`, `input`, `len`, `number`, `error`, `type_name`, `is_null`, `env`, the modules `text`, `list`, `map`, `math`, `random`, `time`, `date`, `regex`, `json`, and `files`, named top-level functions passed to `list.map`/`list.filter`/`list.reduce`, and `tool` blocks (ignored when the native program runs; use `boss tools` and `boss call` on the JavaScript path). Native builds do not support `page`, `game`, `web`, anonymous functions, closures, functions inside blocks, or function values. Such files stop with E200, E201, or E202 and a `What to do:` line that says to use plain `boss run`. `boss test` stays on the JavaScript path. Use the JavaScript build for pages, games, and the browser playground.
 
 ## Standard library
 
@@ -56,7 +62,9 @@ Globals: `print`, `input`, `len`, `number`, `error`, `type_name`, `is_null`, `ch
 - `json`: parse, stringify
 - `page`: body, by_id, query, query_all, create, clear, append, remove, set_text, value, set_value, set_style, add_class, remove_class, on_click, on_input, on_submit, set_title, focus
 - `game`: open, clear, rect, circle, line, text, on_frame, key_down, touch_active, touch_x, touch_y, stop
-- `files`: read_text, write_text, append_text, exists, list, remove, make_folder (Node.js only)
+- `files`: read_text, write_text, append_text, exists, list, remove, make_folder (Node.js only; works in native builds too)
+
+`boss list-modules` shows `native build: yes` or `native build: no` for each module. `page`, `game`, and `web` are `no`.
 - `web`: fetch_text, fetch_json, post_json
 
 ## Tests
