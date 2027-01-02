@@ -95,6 +95,43 @@ export const ERROR_CODES = {
     ],
     fix: "Read the line in the test that failed. Fix the code or the expected value, then run boss test again.",
   },
+  E090: {
+    title: "C compiler problem",
+    text: "Boss could not use the C compiler to make a native program.",
+    causes: [
+      "The computer has no C compiler (gcc, cc, or clang).",
+      "The C compiler stopped with an error.",
+    ],
+    fix: "Install gcc, or set the CC variable to a C compiler. Then run the command again.",
+  },
+  E200: {
+    title: "Not supported in a native build",
+    text: "This part of Boss works with the JavaScript build, but the native build cannot make it yet.",
+    causes: [
+      "The program uses a feature that the native build does not have yet.",
+      "The program uses a module that only works in a browser or with Node.js.",
+    ],
+    fix: "Run this program with plain boss run instead, or remove the part that the native build cannot use.",
+  },
+  E201: {
+    title: "Browser or web code in a native build",
+    text: "The page, game, and web modules need a browser or Node.js. A native program is a plain command line program.",
+    causes: [
+      "The file imports page, game, or web.",
+      "A helper from one of those modules is used in a native build.",
+    ],
+    fix: "Run this program with plain boss run instead, or build a page or game with boss build file.boss --html.",
+  },
+  E202: {
+    title: "Function value in a native build",
+    text: "Native builds cannot make anonymous functions or closures yet. They can call named top-level functions, and they can pass a named function to list.map, list.filter, or list.reduce.",
+    causes: [
+      "The file uses a function expression like function(x) ... end.",
+      "A function or module function is used as a value, or a function is declared inside a block.",
+      "A named argument is used on a function value.",
+    ],
+    fix: "Run this program with plain boss run instead, or use a named top-level function and a plain loop.",
+  },
 };
 
 export const ERROR_CODE_LIST = Object.keys(ERROR_CODES);

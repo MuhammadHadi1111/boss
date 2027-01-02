@@ -34,7 +34,7 @@ function collectExports(program) {
   return exports;
 }
 
-function loadProgram(entryPath) {
+export function loadProgram(entryPath) {
   const absEntry = path.resolve(entryPath);
   const entryDisplay = displayName(absEntry);
   if (!absEntry.endsWith(".boss")) {
